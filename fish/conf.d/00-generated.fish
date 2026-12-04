@@ -12,7 +12,6 @@ set -gx VISUAL nvim
 set -gx BROWSER x-www-browser:local-open
 set -gx NVIM_LOG_FILE "$HOME/.cache/nvim/log"
 set -gx RIPGREP_CONFIG_PATH "$HOME/.config/ripgrep/.ripgreprc"
-set -gx SUDO_ASKPASS "$HOME/.config/bin/askpass"
 set -gx TMPDIR "$HOME/.cache/tmp"
 set -gx LESS '-i -x4 -M -R -F -X'
 set -gx LESS_TERMCAP_mb \e'[1;31m'
@@ -25,7 +24,7 @@ set -gx LESS_TERMCAP_ue \e'[0m'
 set -gx LESS_TERMCAP_zz \e'[0m'
 
 # PATH: drop inherited copies, then add in order
-for __p in /usr/local/go/bin "$HOME/go/bin" "$HOME/.local/bin" "$HOME/.config/composer/vendor/bin" "$HOME/bin" "$HOME/sbin" "$HOME/.krew/bin" "$HOME/.local/share/mise/shims"
+for __p in /usr/local/go/bin "$HOME/go/bin" "$HOME/.local/bin" "$HOME/.config/composer/vendor/bin" "$HOME/bin" "$HOME/sbin" "$HOME/.krew/bin" "$HOME/.local/share/mise/shims" "$HOME/.local/state/herdr/plugins/hiqsol.askpass/bin"
     while set -l i (contains -i -- $__p $PATH)
         set -e PATH[$i]
     end

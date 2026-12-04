@@ -49,7 +49,6 @@ __pycache__/
 !/herdr/config.toml
 !/herdr/plugins/
 /herdr/plugins/*
-!/herdr/plugins/askpass/
 # herdr desktop app: state, sockets, telemetry, downloaded mods and themes
 /herdr-app/
 

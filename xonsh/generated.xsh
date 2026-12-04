@@ -12,7 +12,6 @@ $VISUAL = 'nvim'
 $BROWSER = 'x-www-browser:local-open'
 $NVIM_LOG_FILE = $HOME + '/.cache/nvim/log'
 $RIPGREP_CONFIG_PATH = $HOME + '/.config/ripgrep/.ripgreprc'
-$SUDO_ASKPASS = $HOME + '/.config/bin/askpass'
 $TMPDIR = $HOME + '/.cache/tmp'
 $LESS = '-i -x4 -M -R -F -X'
 $LESS_TERMCAP_mb = '\x1b[1;31m'
@@ -47,6 +46,9 @@ _p = $HOME + '/.krew/bin'
 while _p in $PATH: $PATH.remove(_p)
 $PATH.insert(0, _p)
 _p = $HOME + '/.local/share/mise/shims'
+while _p in $PATH: $PATH.remove(_p)
+$PATH.insert(0, _p)
+_p = $HOME + '/.local/state/herdr/plugins/hiqsol.askpass/bin'
 while _p in $PATH: $PATH.remove(_p)
 $PATH.insert(0, _p)
 _p = './vendor/bin'

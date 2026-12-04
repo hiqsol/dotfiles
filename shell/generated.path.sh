@@ -22,6 +22,7 @@ _path_add pre "$HOME/bin"
 _path_add pre "$HOME/sbin"
 _path_add pre "$HOME/.krew/bin"
 _path_add pre "$HOME/.local/share/mise/shims"
+_path_add pre "$HOME/.local/state/herdr/plugins/hiqsol.askpass/bin"
 _path_add app ./vendor/bin
 _path_add app ./node_modules/.bin
 unset -f _path_add

@@ -41,7 +41,6 @@ VISUAL = "nvim"
 BROWSER = "x-www-browser:local-open"
 NVIM_LOG_FILE = "$HOME/.cache/nvim/log"
 RIPGREP_CONFIG_PATH = "~/.config/ripgrep/.ripgreprc"
-SUDO_ASKPASS = "~/.config/bin/askpass"     # herdr/tmux popup for `sudo -A` (no tty, e.g. Claude Code)
 TMPDIR = "~/.cache/tmp"                    # on disk: /tmp is tmpfs and big temp files eat RAM+swap (user-tmpfiles.d)
 
 # less config
@@ -57,6 +56,7 @@ LESS_TERMCAP_zz = "\u001b[0m"                     # the last for better output o
 
 [path]
 prepend = [
+    "~/.local/state/herdr/plugins/hiqsol.askpass/bin",  # sudo via askpass: hiqsol/askpass
     "~/.local/share/mise/shims",    # mise tools found before `mise activate`
     "~/.krew/bin",
     "~/sbin",
