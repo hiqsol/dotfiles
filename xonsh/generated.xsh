@@ -37,6 +37,9 @@ $PATH.insert(0, _p)
 _p = $HOME + '/.config/composer/vendor/bin'
 while _p in $PATH: $PATH.remove(_p)
 $PATH.insert(0, _p)
+_p = $HOME + '/.config/bin'
+while _p in $PATH: $PATH.remove(_p)
+$PATH.insert(0, _p)
 _p = $HOME + '/bin'
 while _p in $PATH: $PATH.remove(_p)
 $PATH.insert(0, _p)

@@ -18,6 +18,7 @@ _path_add pre /usr/local/go/bin
 _path_add pre "$HOME/go/bin"
 _path_add pre "$HOME/.local/bin"
 _path_add pre "$HOME/.config/composer/vendor/bin"
+_path_add pre "$HOME/.config/bin"
 _path_add pre "$HOME/bin"
 _path_add pre "$HOME/sbin"
 _path_add pre "$HOME/.krew/bin"
