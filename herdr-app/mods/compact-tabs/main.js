@@ -1,0 +1,130 @@
+// A 24 px title bar: numbered tabs, +, Files and Changes, machine and clock,
+// window buttons. Based on the shipped `tabs` mod.
+import { View, div, svg, image } from "gpui-kit";
+import { h_flex, ScrollHandle } from "gpui-base";
+import { exec, layout, openOverlay, panes, run, settings, shared, spaces, theme, window } from "herdr";
+
+const HEIGHT = 20;
+
+function findNode(node, id) {
+  if (node?.id === id) return node;
+  for (const child of node?.children ?? []) {
+    const found = findNode(child, id);
+    if (found) return found;
+  }
+  return null;
+}
+
+// Drops a status glyph, keeps a leading bracket or quote.
+const clean = s => (s ?? "").replace(/^[^\p{L}\p{N}\p{Ps}\p{Pi}]+/u, "").trim();
+
+// An unnamed tab is called by its agent's live title, else by its program.
+function label(tab, lead) {
+  const program = lead?.program;
+  if (tab.named && tab.name !== program?.name) return tab.name;
+  const live = program?.agent ? clean(lead.title) : "";
+  const path = /^\W*[~/]/.test(lead?.title ?? "");
+  return live && !path && !live.includes("@") && live !== lead.terminal ? live : program?.name ?? "Terminal";
+}
+
+const two = n => String(n).padStart(2, "0");
+function now() {
+  const d = new Date();
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`;
+}
+
+export default class CompactTabs extends View {
+  init(_props, cx) {
+    this.pressed = null;
+    this.scroll = ScrollHandle.new();
+    this.swipe = { acc: 0, at: 0, last: 0 };
+    this.host = "";
+    cx.spawn(async cx => {
+      const r = await exec("hostname", ["-s"]).catch(() => null);
+      this.host = r?.code === 0 ? r.stdout.trim() : "";
+      cx.notify();
+    });
+    // The whole window redraws with it, so not while nobody sees it.
+    cx.timer.every(1000, cx => { if (window()?.visible !== false) cx.notify(); });
+  }
+
+  // A tab per wheel notch, or per 40 px of touchpad swipe.
+  wheel(e) {
+    if (e.delta_lines) {
+      if (e.delta_lines.y) run(e.delta_lines.y > 0 ? "tab.prev" : "tab.next");
+      return;
+    }
+    const s = this.swipe, at = Date.now();
+    if (at - s.at > 250 || e.delta.y * s.acc < 0) s.acc = 0;
+    s.at = at;
+    s.acc += e.delta.y;
+    if (Math.abs(s.acc) < 40 || at - s.last < 100) return;
+    s.acc = 0;
+    s.last = at;
+    run(e.delta.y > 0 ? "tab.prev" : "tab.next");
+  }
+
+  render() {
+    const t = theme(), w = window(), all = panes();
+    const space = spaces().find(s => s.active), tabs = space?.tabs ?? [];
+    const active = tabs.findIndex(tab => tab.active);
+    if (tabs[active]?.id !== this.selected) {
+      this.selected = tabs[active]?.id;
+      if (active >= 0) this.scroll.scroll_to_item(active);
+    }
+    const stop = (_e, cx) => cx.stop_propagation();
+    const button = (id, icon, tip, action, on = false) => div().id(id).w(24).h(HEIGHT).flex_none().flex().items_center().justify_center().rounded(4)
+      .when(on, el => el.bg(t.selected)).text_color(on ? t.foreground : t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
+      .accessibility_label(tip).tooltip(tip).on_mouse_down("left", stop).on_click(action).child(svg(icon).size(13));
+
+    const item = (tab, i) => {
+      const lead = all.find(p => p.tab === tab.id && p.program?.agent) ?? all.find(p => p.tab === tab.id);
+      const program = lead?.program, name = label(tab, lead);
+      return h_flex().id(`tab-${tab.id}`).h(HEIGHT).px(7).gap(5).rounded(4).items_center().flex_none().text_size(12)
+        .when(tab.active, el => el.bg(t.selected)).text_color(tab.active ? t.foreground : t.muted)
+        .hover(s => s.bg(t.hover)).tooltip(name)
+        .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.pressed = tab.id; if (e.click_count === 2) run("tab.rename", { id: tab.id }); })
+        .on_mouse_up("left", () => {
+          const from = this.pressed; this.pressed = null;
+          if (from && from !== tab.id && tabs.some(x => x.id === from)) run("tab.move", { id: from, index: i + 1 });
+          else run("tab.select", { id: tab.id });
+        })
+        .on_mouse_down("middle", (_e, cx) => { cx.stop_propagation(); run("tab.close", { id: tab.id }); })
+        .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: tab.id, space: space.id } } }); })
+        .child(div().text_color(tab.active ? t.accent : t.dim).child(String(i + 1)))
+        .when(Boolean(program?.icon) && !program.shell, el => el.child(program.tint ? svg(program.icon).size(12).text_color(t.muted) : image(program.icon).size(12)))
+        .child(div().max_w(170).truncate().child(name))
+        .when(tab.zoomed, el => el.child(div().text_color(t.accent).child("Z")))
+        .when(tab.status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(11).flex_none().text_color(t.working).spin(900)))
+        .when(tab.status === "blocked" || tab.status === "done", el => el.child(div().size(6).rounded(3).bg(t[tab.status])));
+    };
+
+    const root = layout(), panel = findNode(root, "panel"), body = findNode(root, "panel-body");
+    const enabled = shared("workspace.panels") ?? ["files", "changes"];
+    const panelButton = (id, tip, icon) => {
+      const on = Boolean(panel && !panel.hidden && body?.active === id);
+      return button(`panel-${id}`, icon, tip, () => {
+        if (on) return run("layout.hide", { id: "panel" });
+        run("layout.select", { stack: "panel-body", child: id });
+        run("layout.show", { id: "panel" });
+      }, on);
+    };
+
+    return h_flex().id("compact-tabs").size_full().min_w(0).px(4).gap(2).items_center().bg(t.chrome)
+      .on_mouse_up("left", () => { this.pressed = null; })
+      .on_scroll_wheel(e => this.wheel(e))
+      .child(h_flex().id("tab-scroll").flex_initial().min_w(0).h_full().items_center().gap(2).overflow_x_scroll().track_scroll(this.scroll)
+        .children(tabs.map(item)))
+      .child(button("tab-new", "mods/workspace-chrome/plus.svg", "New tab", () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 })))
+      .child(div().flex_1())
+      .when(enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
+      .when(enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))
+      .child(h_flex().px(6).gap(8).flex_none().text_size(12).text_color(t.muted)
+        .child(div().text_color(t.accent).child(space?.machine ?? this.host))
+        .child(div().font_family(settings().font_family ?? "JetBrains Mono").child(now())))
+      .when(Boolean(w?.buttons), el => el
+        .child(button("minimize", "mods/tabs/win-min.svg", "Minimize", () => run("window.minimize")))
+        .child(button("maximize", `mods/tabs/win-${w.maximized ? "restore" : "max"}.svg`, w.maximized ? "Restore" : "Maximize", () => run("window.maximize")))
+        .child(button("close-window", "mods/tabs/win-close.svg", "Close window", () => run("window.close"))));
+  }
+}

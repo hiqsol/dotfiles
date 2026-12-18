@@ -1,0 +1,96 @@
+// Actions keys.json binds but herdr-app has no command for. Draws nothing: the
+// layout gives it an empty block, since key commands only reach shown mods.
+import { View, div } from "gpui-kit";
+import { agents, focused, hc, layout, nextCommand, notify, openOverlay, panes, run, shared } from "herdr";
+
+const RAIL = 44, EXPANDED = 160; // same limits as the shipped sheet-side
+
+function findNode(node, id) {
+  if (node?.id === id) return node;
+  for (const child of node?.children ?? []) {
+    const found = findNode(child, id);
+    if (found) return found;
+  }
+  return null;
+}
+
+export default class ExtraKeys extends View {
+  init(_props, cx) {
+    this.recent = []; // focused panes, latest first
+    cx.spawn(async () => {
+      for (;;) {
+        const command = await nextCommand();
+        try { await this.act(command); }
+        catch (e) { notify({ title: `extra-keys.${command} failed`, body: String(e?.message ?? e), level: "error" }); }
+      }
+    });
+  }
+
+  act(command) {
+    switch (command) {
+      case "last-pane": return this.lastPane();
+      case "next-pane": return this.cycle(1);
+      case "prev-pane": return this.cycle(-1);
+      case "attention": return this.attention();
+      case "sidebar": return this.sidebar();
+      case "worktree": return this.worktree();
+      case "lazygit": return this.popup(["lazygit"]);
+      case "cancel": return; // swallows Escape after the prefix
+      default: throw new Error("unknown command");
+    }
+  }
+
+  // Back and forth between two panes, across tabs and spaces.
+  lastPane() {
+    const open = new Set(panes().map(p => p.pane));
+    const pane = this.recent.find(p => p !== focused()?.pane && open.has(p));
+    if (pane) run("pane.focus", { pane });
+  }
+
+  cycle(step) {
+    const at = focused();
+    const list = panes().filter(p => p.tab === at?.tab);
+    const i = list.findIndex(p => p.pane === at.pane);
+    if (i >= 0 && list.length > 1) run("pane.focus", { pane: list[(i + step + list.length) % list.length].pane });
+  }
+
+  // The agent that needs you, else the one that finished last.
+  attention() {
+    const latest = status => agents().filter(a => a.status === status).sort((a, b) => b.seq - a.seq)[0];
+    const agent = latest("blocked") ?? latest("done");
+    if (agent) run("agent.focus", { terminal: agent.address });
+  }
+
+  // Rail <-> full sidebar (layout.toggle would hide it completely).
+  sidebar() {
+    const node = findNode(layout(), "sidebar");
+    if (!node) return;
+    const rail = node.hidden || (node.size?.px ?? 0) < EXPANDED;
+    const saved = shared("sidebar.width");
+    if (node.hidden) run("layout.show", { id: "sidebar" });
+    run("layout.resize", { id: "sidebar", px: rail ? (saved >= EXPANDED ? saved : 200) : RAIL });
+  }
+
+  worktree() {
+    const space = focused()?.space;
+    if (space) openOverlay({ mod: "worktree", kind: "dialog", width: 440, height: 260, props: { space, action: "new" } });
+  }
+
+  // A program over the window in the focused terminal's folder, on its machine.
+  async popup(argv) {
+    const at = focused(), machine = at?.terminal?.includes("/") ? at.terminal.split("/")[0] : null;
+    const r = await hc(["run", "--json", "--bg", "--no-parent", "--rm",
+      ...(machine ? ["--on", machine] : []), ...(at?.cwd ? ["--cwd", at.cwd] : []), "--", ...argv]);
+    if (r.code !== 0) throw new Error(r.stderr.trim() || r.stdout.trim());
+    const out = JSON.parse(r.stdout), terminal = out.address ?? out.terminal?.address ?? out.terminal;
+    if (typeof terminal !== "string") throw new Error(`no terminal in: ${r.stdout.slice(0, 200)}`);
+    openOverlay({ kind: "dialog", modal: true, width: 0.9, height: 0.9,
+      layout: { id: "popup", type: "block", content: { terminal } } });
+  }
+
+  render() {
+    const pane = focused()?.pane;
+    if (pane && pane !== this.recent[0]) this.recent = [pane, ...this.recent.filter(p => p !== pane)].slice(0, 50);
+    return div();
+  }
+}

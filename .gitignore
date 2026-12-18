@@ -49,8 +49,25 @@ __pycache__/
 !/herdr/config.toml
 !/herdr/plugins/
 /herdr/plugins/*
-# herdr desktop app: state, sockets, telemetry, downloaded mods and themes
-/herdr-app/
+# herdr desktop app: only own keys, settings, layout, theme and mods are tracked
+/herdr-app/*
+!/herdr-app/AGENTS.local.md
+!/herdr-app/keys.json
+!/herdr-app/settings.json
+!/herdr-app/layouts/
+/herdr-app/layouts/*
+!/herdr-app/layouts/compact.json
+!/herdr-app/themes/
+/herdr-app/themes/*
+!/herdr-app/themes/dracula.json
+!/herdr-app/mods/
+/herdr-app/mods/*
+!/herdr-app/mods/compact-side/
+!/herdr-app/mods/compact-tabs/
+!/herdr-app/mods/extra-keys/
+!/herdr-app/mods/system-toast/
+/herdr-app/mods/*/jsconfig.json
+/herdr-app/mods/*/*.d.ts
 
 # shell, tool history and caches
 /fish/fish_history
