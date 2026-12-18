@@ -11,7 +11,8 @@ needs a `!/herdr-app/...` line in `../.gitignore`.
 - The window runs fullscreen; `f11` switches it.
 - Keys: `keys.json` takes sequences (`"ctrl-q v"`), though AGENTS.md doesn't say
   so. The prefix is `ctrl-q`; twice sends a literal one. `alt-N` is a tab,
-  `ctrl-N` and `ctrl-q N` a space.
+  `ctrl-N` and `ctrl-q N` a space. `ctrl-shift-hjkl` moves between panes, in place of
+  the shipped picker (`ctrl-q w`) and layout switch (palette only) keys.
 - Theme `dracula` has a pure black terminal background on purpose.
 - Mods: `compact-side` (clone of the shipped `sheet-side`: space numbers instead of
   colour marks, machines as a status dot and bold name, git info only when it fits,
