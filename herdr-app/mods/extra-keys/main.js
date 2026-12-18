@@ -1,9 +1,9 @@
 // Actions keys.json binds but herdr-app has no command for. Draws nothing: the
 // layout gives it an empty block, since key commands only reach shown mods.
 import { View, div } from "gpui-kit";
-import { agents, focused, hc, layout, nextCommand, notify, openOverlay, panes, run, shared } from "herdr";
+import { agents, focused, hc, layout, nextCommand, notify, openOverlay, panes, run, setShared, shared } from "herdr";
 
-const RAIL = 44, EXPANDED = 160; // same limits as the shipped sheet-side
+const RAIL = 44, EXPANDED = 100, WIDTH = 120; // same limits as compact-side
 
 function findNode(node, id) {
   if (node?.id === id) return node;
@@ -35,6 +35,7 @@ export default class ExtraKeys extends View {
       case "sidebar": return this.sidebar();
       case "worktree": return this.worktree();
       case "lazygit": return this.popup(["lazygit"]);
+      case "fullscreen": return globalThis.window.toggle_fullscreen();
       case "cancel": return; // swallows Escape after the prefix
       default: throw new Error("unknown command");
     }
@@ -66,9 +67,10 @@ export default class ExtraKeys extends View {
     const node = findNode(layout(), "sidebar");
     if (!node) return;
     const rail = node.hidden || (node.size?.px ?? 0) < EXPANDED;
-    const saved = shared("sidebar.width");
+    const key = JSON.stringify(["sidebar.width", shared("layout")]), saved = shared(key);
+    if (!rail) setShared(key, node.size.px);
     if (node.hidden) run("layout.show", { id: "sidebar" });
-    run("layout.resize", { id: "sidebar", px: rail ? (saved >= EXPANDED ? saved : 200) : RAIL });
+    run("layout.resize", { id: "sidebar", px: rail ? (saved >= EXPANDED ? saved : WIDTH) : RAIL });
   }
 
   worktree() {

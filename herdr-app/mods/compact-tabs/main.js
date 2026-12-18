@@ -5,6 +5,8 @@ import { h_flex, ScrollHandle } from "gpui-base";
 import { exec, layout, openOverlay, panes, run, settings, shared, spaces, theme, window } from "herdr";
 
 const HEIGHT = 20;
+// Herdr's bundled fonts (Geist, JetBrains Mono) draw bold as regular in mods.
+const BOLD_FONT = "Noto Sans";
 
 function findNode(node, id) {
   if (node?.id === id) return node;
@@ -120,11 +122,12 @@ export default class CompactTabs extends View {
       .when(enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
       .when(enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))
       .child(h_flex().px(6).gap(8).flex_none().text_size(12).text_color(t.muted)
-        .child(div().text_color(t.accent).child(space?.machine ?? this.host))
+        .child(div().font_family(BOLD_FONT).font_bold().text_color(t.accent).child(space?.machine ?? this.host))
         .child(div().font_family(settings().font_family ?? "JetBrains Mono").child(now())))
       .when(Boolean(w?.buttons), el => el
         .child(button("minimize", "mods/tabs/win-min.svg", "Minimize", () => run("window.minimize")))
-        .child(button("maximize", `mods/tabs/win-${w.maximized ? "restore" : "max"}.svg`, w.maximized ? "Restore" : "Maximize", () => run("window.maximize")))
+        .child(button("maximize", `mods/tabs/win-${w.maximized || w.fullscreen ? "restore" : "max"}.svg`, w.fullscreen ? "Leave fullscreen" : w.maximized ? "Restore" : "Maximize",
+          () => w.fullscreen ? globalThis.window.toggle_fullscreen() : run("window.maximize")))
         .child(button("close-window", "mods/tabs/win-close.svg", "Close window", () => run("window.close"))));
   }
 }

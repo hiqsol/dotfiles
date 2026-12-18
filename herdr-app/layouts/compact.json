@@ -43,8 +43,8 @@
   ],
   "background": "chrome",
   "terminal_padding": [
-    1,
-    4
+    0,
+    0
   ],
   "toast": "system-toast",
   "divider": {

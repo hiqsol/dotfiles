@@ -31,9 +31,6 @@ function spaceLocations(sp, ps) {
   return { spaceByTab, locations };
 }
 const RAIL_CELL = 32;
-// A space's name and its git tail never shrink below this, so a short one ("api")
-// stays readable instead of turning into an ellipsis next to a long branch.
-const SIDE_MIN = 48;
 // Herdr's bundled fonts (Geist, JetBrains Mono) draw bold as regular in mods.
 const BOLD_FONT = "Noto Sans";
 // A space is marked by its number, the one ctrl-N and ctrl-q N select it by.
@@ -453,8 +450,9 @@ export class SpaceList {
       const folded = this.folded.has(m);
       const icon = svg(`mods/workspace-chrome/${m ? "server" : "monitor"}.svg`).size(13).flex_none();
       const badge = div().absolute().right(-3).bottom(-2).size(6).rounded(3).border_1().border_color(t.chrome).bg(connected ? t.ansi2 : t.dim);
-      const head = h_flex().id(`machine-${m ?? "local"}`).h(30).flex_none().px(collapsed ? 0 : 8).gap(7).items_center().text_size(11).text_color(t.dim)
-        .when(collapsed, el => el.mt(4).w(RAIL_CELL).justify_center().rounded(6).tooltip(login ? `${m} needs a login: run ${login}. Click for Copy.` : m ? `${m} · ${connected ? "connected" : (machine?.state ?? "asleep").replace(/_/g, " ")}` : "This computer"))
+      const head = h_flex().id(`machine-${m ?? "local"}`).h(28).flex_none().px(collapsed ? 0 : 6).gap(6).items_center().rounded(6).text_size(11).text_color(t.dim)
+        .when(collapsed, el => el.mt(4).w(RAIL_CELL).justify_center())
+        .tooltip(login ? `${m} needs a login: run ${login}. Click for Copy.` : m ? `${m} · ${connected ? "connected" : (machine?.state ?? "asleep").replace(/_/g, " ")}` : "This computer")
         .cursor_pointer().hover(s => s.bg(t.hover))
         .on_click((_e, cx) => {
           if (collapsed && login) { run("app.settings", { section: "machines" }); return; }
@@ -462,24 +460,20 @@ export class SpaceList {
           this.save("machines.folded", [...this.folded]);
           cx.notify();
         })
+        .on_mouse_down("right", () => { if (connected) run("space.new", { machine: m ?? "" }); })
         .when(machine?.keeps_running_after_logout === false, el => el.child(div().id(`machine-logout-${m}`)
           .flex_none().text_color(t.blocked).tooltip("Agents stop when you disconnect. Click for the fix.")
           .on_click((_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "machine-add", kind: "dialog", width: 560 }); }).child("⚠")))
-        .when(!collapsed, el => el.child(icon))
+        .when(!collapsed, el => el.child(div().size(10).rounded(5).flex_none().bg(connected ? t.ansi2 : t.dim)))
         .when(collapsed, el => el.child(div().relative().flex_none().child(icon).when(Boolean(m), el => el.child(badge))))
-        .when(!collapsed, el => el.child(div().flex_1().truncate().font_family(BOLD_FONT).text_size(14.5).font_bold().text_color(t.foreground).child(m ?? (this.host || "This computer")))
-          .when(!connected && !rebuilt && !login, el => el.child(div().flex_none().child((machine?.state ?? "asleep").replace(/_/g, " "))))
+        .when(!collapsed, el => el.child(div().flex_1().truncate().font_family(BOLD_FONT).text_size(12.5).font_bold().text_color(folded ? t.dim : t.foreground).child(m ?? (this.host || "This computer")))
           .when(rebuilt, el => el.child(h_flex().flex_none().gap(3).items_center()
             .child(div().max_w(140).truncate().child(repair?.error || "rebuilt ·"))
             .child(div().id(`machine-connect-${m}`).text_color(repair?.error ? t.blocked : t.muted)
               .hover(s => s.text_color(t.foreground))
               .tooltip(repair?.error || "This machine was rebuilt or replaced. Click to connect to the new one.")
               .on_click((_e, cx) => { cx.stop_propagation(); this.reconnect(machine, cx); })
-              .child(repair?.busy ? "Connecting…" : "Connect"))))
-          .when(connected, el => el.child(div().id(`machine-add-${m ?? "local"}`).flex_none().px(4).rounded(4).hover(s => s.bg(t.hover).text_color(t.foreground))
-            .on_click((_e, cx) => { cx.stop_propagation(); run("space.new", { machine: m ?? "" }); }).child("+")))
-          .child(div().size(6).rounded(3).flex_none().bg(connected ? t.ansi2 : t.dim))
-          .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(11).flex_none()));
+              .child(repair?.busy ? "Connecting…" : "Connect")))));
       const empty = h_flex().id(`machine-new-${m ?? "local"}`).h(28).flex_none().px(collapsed ? 0 : 8).gap(7).items_center().rounded(7)
         .text_size(12).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
         .on_click(() => run("space.new", { machine: m ?? "" }))
@@ -507,8 +501,7 @@ export class SpaceList {
 
   // Only what's unusual, after the name: "herdr \u00b7 spike \u21912 \u21931". The repo or
   // branch goes when the name already says it (a worktree is named after its branch),
-  // and master/main go: nearly every space is on one. When the row is full, it
-  // and the name both start from their text's width and give way in proportion.
+  // and master/main go: nearly every space is on one. The row hides it when full.
   gitTail(g, tree, name, t) {
     const raw = g.branch ?? "detached";
     const fullName = name.toLowerCase();
@@ -522,8 +515,9 @@ export class SpaceList {
     const repo = tree || same(g.name) ? "" : g.name;
     const where = [repo, branch].filter(Boolean).join(" \u00b7 ");
     return h_flex()
-      .flex_auto()
-      .min_w(where ? SIDE_MIN : 0)
+      .flex_none()
+      .h(24)
+      .ml_auto()
       .gap(5)
       .justify_end()
       .items_center()
@@ -539,13 +533,12 @@ export class SpaceList {
     return v_flex()
       .relative()
       .id(`space-${w.id}`)
-      .pl(28)
-      .pr(8)
+      .pl(22)
+      .pr(5)
       .h(24)
       .text_size(12)
       .flex_none()
-      .justify_center()
-      .rounded(7)
+      .rounded(6)
       .when(on, (el) => el.bg(t.selected))
       .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
       .when(this.pressed === w.id && this.over !== w.id, (el) => el.opacity(0.5))
@@ -580,13 +573,13 @@ export class SpaceList {
       })
       .on_mouse_down("right", () => this.menu(w))
       .child(
-        h_flex()
-          .gap(7)
-          .items_center()
-          .child(h_flex().min_w(12).flex_none().child(numberMark(t, i, on, 12)))
-          .when(Boolean(tree), el => el.child(svg("mods/workspace-chrome/branch.svg").size(13).flex_none().text_color(t.dim)))
-          .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(on ? t.foreground : t.muted).child(w.name))
-          .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()),
+        // The git tail wraps to a second, clipped line when it doesn't fit next to the name.
+        h_flex().w_full().h(24).flex_wrap().items_start().gap_x(6).overflow_hidden()
+          .child(h_flex().h(24).flex_none().max_w_full().gap(5).items_center()
+            .child(h_flex().min_w(10).flex_none().child(numberMark(t, i, on, 12)))
+            .when(Boolean(tree), el => el.child(svg("mods/workspace-chrome/branch.svg").size(12).flex_none().text_color(t.dim)))
+            .child(div().min_w(0).truncate().text_color(on ? t.foreground : t.muted).child(w.name)))
+          .when(Boolean(g), el => el.child(this.gitTail(g, tree, w.name, t))),
       );
   }
 

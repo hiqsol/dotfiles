@@ -1,8 +1,10 @@
 import { layout, layoutOptions, run, setShared, shared, window } from "herdr";
 
 export const SIDEBAR = { id: "sidebar" };
-export const DEFAULT_SIDEBAR_WIDTH = 268;
-export const expanded = width => typeof width === "number" && width >= 160;
+export const DEFAULT_SIDEBAR_WIDTH = 120;
+export const expanded = width => typeof width === "number" && width >= 100;
+// Below this the lists drop what is nice to have: ages, details, labels.
+export const tight = width => width < 180;
 export const railWidth = () => window()?.platform === "macos" ? 76 : 44;
 export const sidebarMode = () => layoutOptions().sidebar_button === "hide" ? "hide" : "rail";
 export const sidebarWidthKey = (name = shared("layout")) => JSON.stringify(["sidebar.width", name]);

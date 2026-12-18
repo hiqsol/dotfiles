@@ -115,6 +115,7 @@
     "ctrl-q shift-x": "tab.close",
     "ctrl-q z": "pane.zoom",
     "ctrl-q b": "extra-keys.sidebar",
+    "f11": "extra-keys.fullscreen",
     "ctrl-q shift-n": "space.new",
     "ctrl-q shift-g": "extra-keys.worktree",
     "ctrl-q shift-w": "space.rename",

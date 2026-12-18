@@ -5,13 +5,16 @@ Tracked in the dotfiles repo: this file, `keys.json`, `settings.json`,
 `layouts/compact.json`, `themes/dracula.json` and the mods below. A new own file
 needs a `!/herdr-app/...` line in `../.gitignore`.
 
-- Layout `compact`: most space to terminals. Sidebar is a 44 px rail, the title
-  bar is 24 px, no pane headers, margins or rounded corners.
+- Layout `compact`: most space to terminals. Sidebar is 120 px, or a 44 px
+  rail when folded; the title bar is 24 px, no pane headers, margins, rounded corners
+  or `terminal_padding` (it is `[horizontal, vertical]`; every px can cost a row).
+- The window runs fullscreen; `f11` switches it.
 - Keys: `keys.json` takes sequences (`"ctrl-q v"`), though AGENTS.md doesn't say
   so. The prefix is `ctrl-q`; twice sends a literal one. `alt-N` is a tab,
   `ctrl-N` and `ctrl-q N` a space.
 - Theme `dracula` has a pure black terminal background on purpose.
 - Mods: `compact-side` (clone of the shipped `sheet-side`: space numbers instead of
-  colour marks, bold machine names), `compact-tabs` (title bar with host and clock), `extra-keys` (actions
-  with no app command: last and next pane, jump to attention, rail toggle,
+  colour marks, machines as a status dot and bold name, git info only when it fits,
+  fits down to 100 px), `compact-tabs` (title bar with host and clock), `extra-keys` (actions
+  with no app command: last and next pane, jump to attention, rail toggle, fullscreen,
   lazygit popup), `system-toast` (notifications through notify-send).
