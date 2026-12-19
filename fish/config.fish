@@ -21,6 +21,14 @@ end
 
 if status is-interactive
     zoxide init fish | source
+    # herdr-core strips SSH_* from herdr-app panes: restore them on remote hosts,
+    # starship shows the hostname by them (same in shell/.bashrc)
+    if set -q HC_TERMINAL_ID; and not set -q SSH_CONNECTION
+        if set -l conn (herdr-app-ssh-connection)
+            set -gx SSH_CONNECTION $conn
+            set -gx SSH_CLIENT (string split ' ' -- $conn)[1 2 4]
+        end
+    end
     starship init fish | source
 
     # grc colouring for the same commands as /etc/grc.zsh in zsh

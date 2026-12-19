@@ -1,0 +1,8 @@
+#!/bin/sh
+# herdr-app-ssh-connection - print SSH_CONNECTION of the newest herdr-app client
+#
+# herdr-core runs its panes from a systemd user service and strips SSH_*, but
+# `herdr-core connect` is started by ssh and still has them. Prints nothing and
+# fails if the client is local.
+pid=$(pgrep -n -u "$(id -u)" -f '/herdr-core connect$') || exit 1
+tr '\0' '\n' 2>/dev/null <"/proc/$pid/environ" | sed -n 's/^SSH_CONNECTION=//p' | grep .
