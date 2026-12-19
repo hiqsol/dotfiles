@@ -1,11 +1,12 @@
 // Workspace spaces adapted from Herdr's shipped spaces mod. Worktrees sit under their checkout,
 // grouped by machine when more than one is known. After a space's name, the repo
 // its first terminal is in now, only where unusual: branch, ahead/behind. Agent state lives in the agents list, not here. Click to
-// switch, right-click for its menu, drag to reorder.
+// switch, right-click for its menu, drag to reorder; machines reorder by dragging their names.
 
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions } from "herdr";
+import { moveMachine, orderedSpaces, sortMachines } from "./order.js";
 
 // Where a space is now: its first terminal's live folder, else where it was made.
 // `ps`: panes(), read once by the caller (each read copies every pane).
@@ -129,6 +130,7 @@ export class SpaceList {
     this.born = {};
     this.pressed = null;
     this.over = null;
+    this.machineDrag = null; // { from, over, names }: a pressed machine name, over which machine's rows
     this.activeAt = -1; // the active space's place among the list's children (headers and rows), -1 when not drawn
     this.machines = [];
     this.machinesLoaded = false;
@@ -416,10 +418,31 @@ export class SpaceList {
     return out.filter(r => this.shown.has(r.w.id));
   }
 
+  overMachine(m, cx) {
+    if (!this.machineDrag || this.machineDrag.over === m) return;
+    this.machineDrag.over = m;
+    cx.notify();
+  }
+
+  cancelDrag(cx) {
+    if (this.pressed === null && !this.machineDrag) return;
+    this.pressed = this.over = this.machineDrag = null;
+    cx.notify();
+  }
+
+  // The button went up somewhere in the list: rows handle a dragged space themselves.
+  drop(cx) {
+    const drag = this.machineDrag;
+    this.cancelDrag(cx);
+    if (drag && drag.over !== drag.from) moveMachine(drag.from, drag.over, drag.names);
+  }
+
   // The rows, under a header per machine once one isn't this computer.
   grouped(t, collapsed, sp, ms, colors) {
-    const rows = this.ordered(sp, ms);
-    const fromIndex = this.pressed === null ? -1 : sp.findIndex(s => s.id === this.pressed);
+    // `ordered` moves spaces by the app's own indexes; from here on they count as shown.
+    const place = new Map(orderedSpaces(sp).map((s, i) => [s.id, i]));
+    const rows = this.ordered(sp, ms).map(r => ({ ...r, i: place.get(r.w.id) })).sort((a, b) => a.i - b.i);
+    const fromIndex = place.get(this.pressed) ?? -1;
     const draw = r => {
       return collapsed ? this.compact(r, t) : this.row(r, t, fromIndex, sp);
     };
@@ -427,7 +450,7 @@ export class SpaceList {
     // children, and machine headers, login notes and loading rows count too.
     this.activeAt = -1;
     let before = 0;
-    const remote = [...new Set([...rows.map(r => r.w.machine).filter(Boolean), ...this.machines.map(m => m.name), ...Object.keys(this.reconnecting)])].sort();
+    const remote = [...new Set([...rows.map(r => r.w.machine).filter(Boolean), ...this.machines.map(m => m.name), ...Object.keys(this.reconnecting)])];
     const loading = m => {
       const layout = ms.find(k => k.name === m)?.layout;
       return layout === "loading" || (!layout && this.machines.some(k => k.name === m && k.state === "connected"))
@@ -439,7 +462,17 @@ export class SpaceList {
       this.activeAt = rows.findIndex(r => r.w.active);
       return rows.map(draw);
     }
-    const machineNames = [null, ...remote];
+    const machineNames = sortMachines([null, ...remote]);
+    const drag = this.machineDrag;
+    const shift = drag ? Math.sign(machineNames.indexOf(drag.over) - machineNames.indexOf(drag.from)) : 0;
+    // Any row of a machine is a place to drop; a line shows on which side of it the dragged one lands.
+    // The last `own` items are space rows, which report the pointer themselves.
+    const droppable = (m, items, own = 0) => {
+      for (const el of items.slice(0, items.length - own)) el.on_mouse_move((_e, cx) => this.overMachine(m, cx));
+      if (shift && drag.over === m) items.at(shift < 0 ? 0 : -1).relative().child(
+        div().absolute().left(0).right(0).h(2).bg(t.accent).when(shift < 0, line => line.top(0)).when(shift > 0, line => line.bottom(0)));
+      return items;
+    };
     return machineNames.flatMap((m) => {
       const mine = rows.filter((r) => (r.w.machine ?? null) === m);
       const repair = this.reconnecting[m];
@@ -454,6 +487,8 @@ export class SpaceList {
         .when(collapsed, el => el.mt(4).w(RAIL_CELL).justify_center())
         .tooltip(login ? `${m} needs a login: run ${login}. Click for Copy.` : m ? `${m} · ${connected ? "connected" : (machine?.state ?? "asleep").replace(/_/g, " ")}` : "This computer")
         .cursor_pointer().hover(s => s.bg(t.hover))
+        .when(Boolean(shift) && drag.from === m, el => el.opacity(0.5))
+        .on_mouse_down("left", () => { this.machineDrag = { from: m, over: m, names: machineNames }; })
         .on_click((_e, cx) => {
           if (collapsed && login) { run("app.settings", { section: "machines" }); return; }
           folded ? this.folded.delete(m) : this.folded.add(m);
@@ -481,7 +516,7 @@ export class SpaceList {
           .child(h_flex().size(18).rounded(5).border_1().border_color(t.dim).items_center().justify_center()
             .child(svg("mods/workspace-chrome/plus.svg").size(10))))
         .when(!collapsed, el => el.child(svg("mods/workspace-chrome/plus.svg").size(12)).child("New space there"));
-      if (!collapsed && rebuilt) { before += 1; return [head]; }
+      if (!collapsed && rebuilt) { before += 1; return droppable(m, [head]); }
       const cell = collapsed ? railCell : (el) => el;
       const guidance = !collapsed && login ? [v_flex().px(8).pb(6).gap(3).flex_none()
         .child(div().text_size(11).text_color(t.blocked).child("needs a login: run"))
@@ -495,7 +530,7 @@ export class SpaceList {
       const first = folded ? -1 : mine.findIndex(r => r.w.active);
       if (first >= 0) this.activeAt = before + 1 + guidance.length + first;
       before += items.length;
-      return items;
+      return droppable(m, items, folded || collapsed ? 0 : mine.length);
     });
   }
 
@@ -552,6 +587,7 @@ export class SpaceList {
         this.over = w.id;
       })
       .on_mouse_move((_e, cx) => {
+        this.overMachine(w.machine ?? null, cx);
         if (this.pressed === null) return;
         const source = sp.find(s => s.id === this.pressed);
         const over = source && (source.machine ?? null) === (w.machine ?? null) ? w.id : null;

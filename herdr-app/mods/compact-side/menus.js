@@ -2,6 +2,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { closeOverlay, exec, keys, machines, openOverlay, panes, props, run, setShared, shared, spaces, window } from "herdr";
 import { coreMachines, DEFAULT_COLOR, PALETTE, markFill, place } from "./spaces.js";
+import { sortMachines } from "./order.js";
 
 export function formatShortcut(keys, mac) {
   const labels = mac
@@ -91,11 +92,11 @@ export class SidebarMenu {
     const active = spaces().find(s => s.active)?.machine ?? null;
     const next = machinesFromSpaces();
     const names = new Set([...machines(), ...(this.coreMachines ?? [])].map(m => m.name).filter(Boolean));
-    for (const remote of [...names].sort()) {
+    for (const remote of names) {
       if (!next.has(remote)) next.set(remote, null);
     }
     return [
-      ...[...next].map(([name, space]) => ({
+      ...sortMachines(next.keys()).map(name => [name, next.get(name)]).map(([name, space]) => ({
         label: name ?? "This computer", icon: name ? "server" : "monitor", checked: name === active,
         action: () => {
           close();

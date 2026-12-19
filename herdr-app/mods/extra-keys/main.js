@@ -1,7 +1,7 @@
 // Actions keys.json binds but herdr-app has no command for. Draws nothing: the
 // layout gives it an empty block, since key commands only reach shown mods.
 import { View, div } from "gpui-kit";
-import { agents, focused, hc, layout, nextCommand, notify, openOverlay, panes, run, setShared, shared } from "herdr";
+import { agents, focused, hc, layout, nextCommand, notify, openOverlay, panes, run, setShared, shared, spaces } from "herdr";
 
 const RAIL = 44, EXPANDED = 100, WIDTH = 120; // same limits as compact-side
 
@@ -12,6 +12,17 @@ function findNode(node, id) {
     if (found) return found;
   }
   return null;
+}
+
+// Spaces as the sidebar shows and numbers them: a copy of compact-side/order.js, since
+// a mod can't import another's files.
+function orderedSpaces() {
+  const saved = shared("machines.order"), order = Array.isArray(saved) ? saved : [];
+  const rank = name => { const i = order.indexOf(name); return i < 0 ? (name ? order.length : -1) : i; };
+  return [...spaces()].sort((a, b) => {
+    const x = a.machine ?? "", y = b.machine ?? "";
+    return rank(x) - rank(y) || x.localeCompare(y);
+  });
 }
 
 export default class ExtraKeys extends View {
@@ -27,10 +38,14 @@ export default class ExtraKeys extends View {
   }
 
   act(command) {
+    const number = /^space-([1-9])$/.exec(command)?.[1];
+    if (number) return this.space(Number(number) - 1);
     switch (command) {
       case "last-pane": return this.lastPane();
       case "next-pane": return this.cycle(1);
       case "prev-pane": return this.cycle(-1);
+      case "next-space": return this.stepSpace(1);
+      case "prev-space": return this.stepSpace(-1);
       case "attention": return this.attention();
       case "sidebar": return this.sidebar();
       case "worktree": return this.worktree();
@@ -53,6 +68,17 @@ export default class ExtraKeys extends View {
     const list = panes().filter(p => p.tab === at?.tab);
     const i = list.findIndex(p => p.pane === at.pane);
     if (i >= 0 && list.length > 1) run("pane.focus", { pane: list[(i + step + list.length) % list.length].pane });
+  }
+
+  // By the numbers in the sidebar: space.select counts in the app's own machine order.
+  space(index) {
+    const space = orderedSpaces()[index];
+    if (space) run("space.select", { id: space.id });
+  }
+
+  stepSpace(step) {
+    const list = orderedSpaces(), i = list.findIndex(s => s.active);
+    if (i >= 0 && list.length > 1) this.space((i + step + list.length) % list.length);
   }
 
   // The agent that needs you, else the one that finished last.

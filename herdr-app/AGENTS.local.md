@@ -13,9 +13,13 @@ needs a `!/herdr-app/...` line in `../.gitignore`.
   so. The prefix is `ctrl-q`; twice sends a literal one. `alt-N` is a tab,
   `ctrl-N` and `ctrl-q N` a space. `ctrl-shift-hjkl` moves between panes, in place of
   the shipped picker (`ctrl-q w`) and layout switch (palette only) keys.
+- Machine order is `shared("machines.order")`, so per computer and not in git. The app
+  ignores it: sort through `compact-side/order.js` (`extra-keys` has a copy, mods can't
+  import each other's files), and bind `extra-keys.space-N`, `next-space` and
+  `prev-space`, not `space.select:N`, or keys won't match the sidebar's numbers.
 - Theme `dracula` has a pure black terminal background on purpose.
 - Mods: `compact-side` (clone of the shipped `sheet-side`: space numbers instead of
   colour marks, machines as a status dot and bold name, git info only when it fits,
-  fits down to 100 px), `compact-tabs` (title bar with host and clock), `extra-keys` (actions
+  fits down to 100 px, machines reorder by dragging their names), `compact-tabs` (title bar with host and clock), `extra-keys` (actions
   with no app command: last and next pane, jump to attention, rail toggle, fullscreen,
   lazygit popup), `system-toast` (notifications through notify-send).
