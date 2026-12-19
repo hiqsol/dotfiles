@@ -32,7 +32,7 @@ function label(tab, lead) {
 const two = n => String(n).padStart(2, "0");
 function now() {
   const d = new Date();
-  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`;
+  return [`${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`, `${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`];
 }
 
 export default class CompactTabs extends View {
@@ -79,6 +79,17 @@ export default class CompactTabs extends View {
       .when(on, el => el.bg(t.selected)).text_color(on ? t.foreground : t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
       .accessibility_label(tip).tooltip(tip).on_mouse_down("left", stop).on_click(action).child(svg(icon).size(13));
 
+    // A click copies, and the text turns green until the clock's next tick or two.
+    const [date, time] = now();
+    const copyable = (id, text, tip, value) => {
+      const copied = this.copied?.id === id && Date.now() - this.copied.at < 1000;
+      return div().id(id).cursor_pointer().tooltip(tip)
+        .when(copied, el => el.text_color(t.ansi2)).when(!copied, el => el.hover(s => s.text_color(t.foreground)))
+        .on_mouse_down("left", stop)
+        .on_click((_e, cx) => { cx.write_to_clipboard(value()); this.copied = { id, at: Date.now() }; cx.notify(); })
+        .child(text);
+    };
+
     const item = (tab, i) => {
       const lead = all.find(p => p.tab === tab.id && p.program?.agent) ?? all.find(p => p.tab === tab.id);
       const program = lead?.program, name = label(tab, lead);
@@ -123,7 +134,9 @@ export default class CompactTabs extends View {
       .when(enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))
       .child(h_flex().px(6).gap(8).flex_none().text_size(12).text_color(t.muted)
         .child(div().font_family(BOLD_FONT).font_bold().text_color(t.accent).child(space?.machine ?? this.host))
-        .child(div().font_family(settings().font_family ?? "JetBrains Mono").child(now())))
+        .child(h_flex().gap(7).font_family(settings().font_family ?? "JetBrains Mono")
+          .child(copyable("clock-date", date, "Copy date", () => now()[0]))
+          .child(copyable("clock-time", time, "Copy date and time", () => now().join(" ")))))
       .when(Boolean(w?.buttons), el => el
         .child(button("minimize", "mods/tabs/win-min.svg", "Minimize", () => run("window.minimize")))
         .child(button("maximize", `mods/tabs/win-${w.maximized || w.fullscreen ? "restore" : "max"}.svg`, w.fullscreen ? "Leave fullscreen" : w.maximized ? "Restore" : "Maximize",
