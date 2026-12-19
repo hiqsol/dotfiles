@@ -1,14 +1,13 @@
+set -l SOCK /home/$USER/.ssh/ssh-agent.sock
 if status is-interactive
-    set -l SOCK /home/$USER/.ssh/ssh-agent.sock
-    # Link to the resolved socket: wrappers (herdr) may hand us a link to $SOCK
-    # realpath, not `path resolve`: that builtin needs fish >= 3.5
-    set -l real
-    test -n "$SSH_AUTH_SOCK"; and set real (realpath -m -- "$SSH_AUTH_SOCK")
-    if test -n "$SSH_AUTH_SOCK"; and test "$real" != "$SOCK"; and test -S "$real"
-        ln -sfn $real $SOCK
-    end
+    # Same in shell/.shrc
+    ~/.config/bin/reset_ssh_agent >/dev/null
     set -gx SSH_AUTH_SOCK $SOCK
-    if not test -S "$SSH_AUTH_SOCK"
-        ~/.config/bin/reset_ssh_agent
+else if set -q SSH_CONNECTION; and test -S "$SSH_AUTH_SOCK"
+    # herdr-app starts `herdr-core connect` over ssh through this login shell, but
+    # its panes run from a systemd service and don't get the forwarded agent:
+    # link it on every (re)connect, so that open panes get it too
+    if string match -q '*herdr-core*connect*' -- (string split0 </proc/$fish_pid/cmdline)
+        ln -sfn (realpath -m -- "$SSH_AUTH_SOCK") $SOCK
     end
 end

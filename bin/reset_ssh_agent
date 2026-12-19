@@ -1,18 +1,45 @@
 #!/bin/sh
 # reset_ssh_agent - point ~/.ssh/ssh-agent.sock (the shells' fixed SSH_AUTH_SOCK)
-# at the first live agent: desktop ones (gnome-keyring, systemd), then /tmp/agent.*
+# at the first agent that has keys, else at the first live one. Tries the current
+# link, $SSH_AUTH_SOCK, desktop agents, agents forwarded by sshd (newest first;
+# in ~/.ssh/agent since OpenSSH 10.1, in /tmp before), then systemd's.
+# Shells run it at startup; a link that works is kept.
 
 ### XXX NOT $HOME because of `sudo -s`
-link="/home/$USER/.ssh/ssh-agent.sock"
+ssh="/home/$USER/.ssh"
+link="$ssh/ssh-agent.sock"
 run="/run/user/$(id -u)"
-# shellcheck disable=SC2044 # agent socket paths have no spaces
-for sock in "$run/gcr/ssh" "$run/keyring/ssh" $(find /tmp -name "agent.*" -user "$USER" 2>/dev/null) "$run/openssh_agent"; do
-    [ -S "$sock" ] || continue
-    # exit 1 = agent alive without identities, only 2 = no agent
-    SSH_AUTH_SOCK="$sock" ssh-add -l >/dev/null 2>&1
-    if [ $? -ne 2 ]; then
-        echo "Agent link changed to $sock"
-        exec ln -sfn "$sock" "$link"
-    fi
+current=$(readlink -f "$link" 2>/dev/null)
+inherited=$(readlink -f "$SSH_AUTH_SOCK" 2>/dev/null)
+# systemd's agent is in the environment of every user service: keep it last
+[ "$inherited" = "$run/openssh_agent" ] && inherited=
+
+use() {
+    [ "$1" = "$current" ] && exit 0
+    echo "Agent link changed to $1"
+    exec ln -sfn "$1" "$link"
+}
+
+live=
+try() {
+    [ -S "$1" ] || return
+    # timeout: a forwarded agent hangs when its connection is gone
+    SSH_AUTH_SOCK="$1" timeout 2 ssh-add -l >/dev/null 2>&1
+    case $? in
+        0) use "$1" ;;
+        1) live=${live:-$1} ;; # alive without identities
+    esac
+}
+
+try "$current"
+try "$inherited"
+try "$run/gcr/ssh"
+try "$run/keyring/ssh"
+# shellcheck disable=SC2045,SC2046 # agent socket paths have no spaces
+for sock in $(ls -t "$ssh"/agent/s.*.sshd.* $(find /tmp -name "agent.*" -user "$USER" 2>/dev/null) 2>/dev/null); do
+    try "$sock"
 done
+try "$run/openssh_agent"
+
+[ -n "$live" ] && use "$live"
 exit 1

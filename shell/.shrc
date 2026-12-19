@@ -20,17 +20,8 @@ if [ "$(uname)" = "Linux" ]; then
 fi
 
 ### SSH agent: stable symlink so multiplexer (herdr, tmux) reattach keeps working
-SOCK="/home/$USER/.ssh/ssh-agent.sock"
-# Link to the resolved socket: wrappers (herdr) may hand us a link to $SOCK
-_real=$(readlink -f "$SSH_AUTH_SOCK" 2>/dev/null)
-if [ -n "$_real" ] && [ "$_real" != "$SOCK" ] && [ -S "$_real" ]; then
-    ln -sfn "$_real" "$SOCK"
-fi
-unset _real
-export SSH_AUTH_SOCK="$SOCK"
-if [ ! -S "$SSH_AUTH_SOCK" ]; then
-    ~/.config/bin/reset_ssh_agent
-fi
+~/.config/bin/reset_ssh_agent >/dev/null
+export SSH_AUTH_SOCK="/home/$USER/.ssh/ssh-agent.sock"
 
 ### fd is `fdfind` when installed from Debian/Ubuntu apt, `fd` otherwise (e.g. mise)
 if command -v fdfind >/dev/null 2>&1; then _fd=fdfind; else _fd=fd; fi
