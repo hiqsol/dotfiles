@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+"""herdr-app-launch - start herdr-app with colour emoji
+
+herdr-app looks for missing glyphs in a fixed list of fonts where Noto Color
+Emoji comes last, so any emoji that DejaVu, FreeFont or Noto Symbols also have
+(🌐 🏠 🔒 ⏳ 🕐 😀) is drawn in black and white. There is no setting for it and
+the app only reads font directories from fontconfig, not its rules.
+
+So give it a mirror of /usr/share/fonts (symlinks) where those fonts are copies
+without the emoji. Other symbols in them (⏵ ⧉ ✔) stay. Rebuilt on every start.
+The .desktop file of herdr-app runs this.
+"""
+import os
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+APP = Path.home() / ".local/bin/herdr-app"
+CACHE = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "herdr-app-fonts"
+FONTS = ("DejaVuSans*", "FreeSans*", "FreeMono*", "NotoSansMono*", "NotoSansSymbols*")
+# The include keeps the usual rules for programs that inherit FONTCONFIG_FILE
+CONF = """<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "fonts.dtd">
+<fontconfig>
+  <include>/etc/fonts/fonts.conf</include>
+  <reset-dirs/>
+  <dir>{fonts}</dir>
+  <dir>/usr/local/share/fonts</dir>
+  <dir>~/.local/share/fonts</dir>
+</fontconfig>
+"""
+
+
+def emoji():
+    """Characters that are emoji by default; Python's unicodedata can't tell."""
+    code = r'for (0x80..0x1FFFF) { print "$_ " if chr =~ /\p{Emoji_Presentation}/ }'
+    return set(map(int, subprocess.check_output(["perl", "-e", code]).split()))
+
+
+def read_cmap(data, cmap):
+    """{character: glyph} from the fullest Unicode subtable (format 12 or 4)."""
+    tables = {}
+    for i in range(struct.unpack_from(">H", data, cmap + 2)[0]):
+        platform, _, offset = struct.unpack_from(">HHI", data, cmap + 4 + 8 * i)
+        if platform in (0, 3):
+            tables[struct.unpack_from(">H", data, cmap + offset)[0]] = cmap + offset
+    glyphs = {}
+    if 12 in tables:
+        at = tables[12]
+        for i in range(struct.unpack_from(">I", data, at + 12)[0]):
+            first, last, glyph = struct.unpack_from(">III", data, at + 16 + 12 * i)
+            glyphs.update((c, glyph + c - first) for c in range(first, last + 1))
+        return glyphs
+    at = tables[4]
+    size = struct.unpack_from(">H", data, at + 6)[0]
+    for i in range(0, size, 2):
+        last, first, delta, offset = (
+            struct.unpack_from(">H", data, at + start + i)[0]
+            for start in (14, 16 + size, 16 + 2 * size, 16 + 3 * size)
+        )
+        for c in range(first, min(last, 0xFFFE) + 1):
+            glyph = c
+            if offset:
+                where = at + 16 + 3 * size + i + offset + 2 * (c - first)
+                glyph = struct.unpack_from(">H", data, where)[0]
+            if glyph and (glyph + delta) & 0xFFFF:
+                glyphs[c] = (glyph + delta) & 0xFFFF
+    return glyphs
+
+
+def without(data, drop):
+    """The font with a new cmap table that lacks the characters in drop."""
+    for entry in range(12, 12 + 16 * struct.unpack_from(">H", data, 4)[0], 16):
+        if data[entry : entry + 4] == b"cmap":
+            break
+    else:
+        raise ValueError("no cmap table")
+    glyphs = read_cmap(data, struct.unpack_from(">I", data, entry + 8)[0])
+    groups = [(c, c, g) for c, g in sorted(glyphs.items()) if c not in drop]
+    table = struct.pack(">HHHHI", 0, 1, 3, 10, 12)
+    table += struct.pack(">HHIII", 12, 0, 16 + 12 * len(groups), 0, len(groups))
+    table += b"".join(struct.pack(">III", *group) for group in groups)
+    out = bytearray(data) + bytes(-len(data) % 4)
+    struct.pack_into(">II", out, entry + 8, len(out), len(table))
+    return out + table
+
+
+def build():
+    CACHE.mkdir(parents=True, exist_ok=True)
+    drop = emoji()
+    new = Path(tempfile.mkdtemp(prefix="new.", dir=CACHE))
+    try:
+        subprocess.run(["cp", "-rs", "/usr/share/fonts", new], check=True)
+        for pattern in FONTS:
+            for font in list(new.rglob(pattern + ".[ot]tf")):
+                data = without(font.read_bytes(), drop)
+                font.unlink()  # a symlink to the system font
+                font.write_bytes(data)
+        (new / "fonts.conf").write_text(CONF.format(fonts=CACHE / "current/fonts"))
+        current = CACHE / "current"
+        if current.exists():
+            current.rename(new / "old")
+        new.rename(current)
+        shutil.rmtree(current / "old", ignore_errors=True)
+    finally:
+        shutil.rmtree(new, ignore_errors=True)
+    return CACHE / "current/fonts.conf"
+
+
+# With arguments herdr-app only talks to the open window
+if len(sys.argv) == 1:
+    try:
+        os.environ["FONTCONFIG_FILE"] = str(build())
+    except Exception as error:  # plain emoji are no reason not to start
+        print(f"herdr-app-launch: fonts not prepared: {error!r}", file=sys.stderr)
+os.execv(APP, [str(APP), *sys.argv[1:]])

@@ -23,3 +23,8 @@ needs a `!/herdr-app/...` line in `../.gitignore`.
   fits down to 100 px, machines reorder by dragging their names), `compact-tabs` (title bar with host and clock), `extra-keys` (actions
   with no app command: last and next pane, jump to attention, rail toggle, fullscreen,
   lazygit popup), `system-toast` (notifications through notify-send).
+- Emoji: the app prefers black and white glyphs from DejaVu, FreeFont and Noto
+  Symbols to Noto Color Emoji, and has no setting for it. `../bin/herdr-app-launch`
+  starts it with copies of those fonts that lack the emoji. `Exec=` in
+  `~/.local/share/applications/herdr-app.desktop` (not in git) must point to it;
+  a plain `herdr-app` start has no colour for 🌐 🏠 🔒 ⏳.
