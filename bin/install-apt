@@ -20,7 +20,8 @@ desktop() {
     sudo apt install openvpn openssh-server \
         keepassxc feh ffmpeg flameshot kruler \
         arandr qt5-style-kvantum \
-        fonts-terminus gnome-font-viewer
+        fonts-terminus gnome-font-viewer \
+        wl-clipboard
 }
 
 [ $# -eq 0 ] && set -- console
