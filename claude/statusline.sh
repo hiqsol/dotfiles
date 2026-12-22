@@ -123,21 +123,22 @@ JSON=$(cat)
 # every field. US is non-whitespace so read preserves empty fields (absent
 # rate_limits). rate_limits.* is native since Claude Code 2.1.x (Pro/Max) —
 # preferred over the API call when present.
-IFS=$'\x1f' read -r J_MODEL_DISPLAY J_MODEL_RAW J_CTX_PCT J_CTX_SIZE _ J_DURATION J_CWD \
-    J_RL_5H_PCT J_RL_5H_RESET J_RL_7D_PCT J_RL_7D_RESET J_PROJECT_DIR \
+IFS=$'\x1f' read -r J_MODEL_DISPLAY J_MODEL_RAW J_CTX_PCT J_CTX_SIZE J_CTX_TOKENS J_DURATION J_CWD \
+    J_RL_5H_PCT J_RL_5H_RESET J_RL_7D_PCT J_RL_7D_RESET J_PROJECT_DIR J_MODEL_ID \
     < <(echo "$JSON" | jq -r '[
         (if .model | type == "object" then .model.display_name // "" else "" end),
         (if .model | type == "string" then .model else "" end),
         (.context_window.used_percentage // 0 | tostring | split(".")[0]),
         (.context_window.context_window_size // 0),
-        (.cost.total_cost_usd // ""),          # unused, read into _
+        (.context_window.current_usage // {} | (.input_tokens // 0) + (.cache_creation_input_tokens // 0) + (.cache_read_input_tokens // 0)),
         (.cost.total_duration_ms // ""),
         (.workspace.current_dir // ""),
         (.rate_limits.five_hour.used_percentage // ""),
         (.rate_limits.five_hour.resets_at // ""),
         (.rate_limits.seven_day.used_percentage // ""),
         (.rate_limits.seven_day.resets_at // ""),
-        (.workspace.project_dir // .workspace.current_dir // "")
+        (.workspace.project_dir // .workspace.current_dir // ""),
+        (if .model | type == "object" then .model.id // "" else .model // "" end)
     ] | join("\u001f")' 2>/dev/null)
 
 # ── Model ─────────────────────────────────────────────────────────────────────
@@ -166,9 +167,35 @@ fi
 
 # ── Context window ────────────────────────────────────────────────────────────
 CTX_PERCENT="$(num "${J_CTX_PCT:-0}")"
+# context_window_size can be the model's maximum (1M) while Claude Code really
+# works in a smaller window (400k on Pro) and computes used_percentage against
+# that. So find the window the percentage was computed for: the one candidate
+# size where tokens*100/size rounds or truncates to used_percentage. Remembered
+# per model, for renders where it is ambiguous (0% right after /clear).
+ctx_window() {
+    local size tokens pct cand match="" n=0 fl rd
+    size="$(num "$J_CTX_SIZE")" tokens="$(num "$J_CTX_TOKENS")" pct="$CTX_PERCENT"
+    if [ "$tokens" -gt 0 ] && [ "$pct" -gt 0 ]; then
+        for cand in 128000 200000 256000 400000 500000 1000000; do
+            [ "$size" -gt 0 ] && [ "$cand" -gt "$size" ] && continue
+            fl=$(( tokens * 100 / cand )) rd=$(( (tokens * 100 + cand / 2) / cand ))
+            if [ "$fl" -eq "$pct" ] || [ "$rd" -eq "$pct" ]; then match=$cand; n=$((n + 1)); fi
+        done
+    fi
+    local key="${J_MODEL_ID//[^A-Za-z0-9._-]/}"
+    local cache="${XDG_RUNTIME_DIR:-$HOME/.claude}/statusline-ctx-${key:-default}"
+    if [ "$n" -eq 1 ]; then
+        [ "$(cat "$cache" 2>/dev/null)" = "$match" ] || echo "$match" > "$cache" 2>/dev/null
+        echo "$match"; return
+    fi
+    match="$(num "$(cat "$cache" 2>/dev/null)")"
+    if [ "$match" -gt 0 ]; then echo "$match"; else echo "$size"; fi
+}
+
 CTX_LABEL=""
-if [ "$J_CTX_SIZE" -ge 900000 ] 2>/dev/null; then CTX_LABEL="1M"   # ≥900k → extended 1M context
-elif [ "$J_CTX_SIZE" -gt 0 ] 2>/dev/null; then CTX_LABEL="$(( J_CTX_SIZE / 1000 ))k"
+CTX_SIZE="$(ctx_window)"
+if [ "$CTX_SIZE" -ge 900000 ] 2>/dev/null; then CTX_LABEL="$(( (CTX_SIZE + 500000) / 1000000 ))M"
+elif [ "$CTX_SIZE" -gt 0 ] 2>/dev/null; then CTX_LABEL="$(( CTX_SIZE / 1000 ))k"
 fi
 
 make_bar "$CTX_PERCENT"
