@@ -17,6 +17,17 @@ function findNode(node, id) {
   return null;
 }
 
+// The app has one generic icon for all shells. zsh.svg is from Simple Icons (CC0);
+// fish.svg is our own: the official ASCII-art fish is unreadable at 12 px.
+const SHELL_ICONS = { fish: "mods/compact-tabs/fish.svg", zsh: "mods/compact-tabs/zsh.svg" };
+
+function programIcon(program, color) {
+  const shell = program?.shell && SHELL_ICONS[program.name];
+  const path = shell || program?.icon;
+  if (!path) return null;
+  return shell || program.tint ? svg(path).size(12).flex_none().text_color(color) : image(path).size(12).flex_none();
+}
+
 // Drops a status glyph, keeps a leading bracket or quote.
 const clean = s => (s ?? "").replace(/^[^\p{L}\p{N}\p{Ps}\p{Pi}]+/u, "").trim();
 
@@ -92,7 +103,7 @@ export default class CompactTabs extends View {
 
     const item = (tab, i) => {
       const lead = all.find(p => p.tab === tab.id && p.program?.agent) ?? all.find(p => p.tab === tab.id);
-      const program = lead?.program, name = label(tab, lead);
+      const program = lead?.program, name = label(tab, lead), pic = programIcon(program, t.muted);
       return h_flex().id(`tab-${tab.id}`).h(HEIGHT).px(7).gap(5).rounded(4).items_center().flex_none().text_size(12)
         .when(tab.active, el => el.bg(t.selected)).text_color(tab.active ? t.foreground : t.muted)
         .hover(s => s.bg(t.hover)).tooltip(name)
@@ -105,7 +116,7 @@ export default class CompactTabs extends View {
         .on_mouse_down("middle", (_e, cx) => { cx.stop_propagation(); run("tab.close", { id: tab.id }); })
         .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: tab.id, space: space.id } } }); })
         .child(div().text_color(tab.active ? t.accent : t.dim).child(String(i + 1)))
-        .when(Boolean(program?.icon) && !program.shell, el => el.child(program.tint ? svg(program.icon).size(12).text_color(t.muted) : image(program.icon).size(12)))
+        .when(Boolean(pic), el => el.child(pic))
         .child(div().max_w(170).truncate().child(name))
         .when(tab.zoomed, el => el.child(div().text_color(t.accent).child("Z")))
         .when(tab.status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(11).flex_none().text_color(t.working).spin(900)))
