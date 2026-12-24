@@ -16,12 +16,13 @@ alias git='nocorrect git'
 alias mkdir='nocorrect mkdir -p'
 
 source ~/.config/zsh/keys.zsh
-# grc colouring, minus TUIs, pagers and editors that break on grc's pipe
+# grc colouring, only for non-interactive reporting commands: grc pipes stdout,
+# so anything that may run a TUI, pager or prompt (make, docker...) breaks
 # (fish mirrors this list)
-if [[ -s /etc/grc.zsh ]]; then
-  source /etc/grc.zsh
-  for c in mtr fdisk journalctl systemctl docker docker-compose kubectl env php; do
-    (( $+functions[$c] )) && unfunction $c
+if (( $+commands[grc] )); then
+  for c in blkid df diff dig du findmnt free getfacl id ifconfig iostat ip iptables iwconfig last lsattr lsblk \
+      lsmod lsof lspci mount netstat nmap ping ping6 ps sar sensors showmount ss stat sysctl traceroute traceroute6 uptime vmstat whois; do
+    (( $+commands[$c] )) && $c() { grc --colour=auto ${commands[$0]} "$@" }
   done
   unset c
 fi
