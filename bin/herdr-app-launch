@@ -110,6 +110,11 @@ def build():
     return CACHE / "current/fonts.conf"
 
 
+# A build of our own (the link leads out of the release's folder): updates would
+# replace it with a release
+if APP.resolve().parent != Path.home() / ".local/share/herdr-app":
+    os.environ.setdefault("HERDR_APP_NO_UPDATE", "1")
+
 # With arguments herdr-app only talks to the open window
 if len(sys.argv) == 1:
     try:

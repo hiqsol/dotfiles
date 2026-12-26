@@ -62,9 +62,11 @@ __pycache__/
 !/herdr-app/themes/dracula.json
 !/herdr-app/mods/
 /herdr-app/mods/*
+!/herdr-app/mods/compact-new/
 !/herdr-app/mods/compact-side/
 !/herdr-app/mods/compact-tabs/
 !/herdr-app/mods/extra-keys/
+!/herdr-app/mods/gui-app/
 !/herdr-app/mods/system-toast/
 /herdr-app/mods/*/jsconfig.json
 /herdr-app/mods/*/*.d.ts
