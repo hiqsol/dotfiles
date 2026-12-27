@@ -10,9 +10,14 @@ in ~/.local/share/herdr-webview.
 
 --tab is the herdr tab to name after the page, --colors the theme's colours.
 Keys: Ctrl-L address, Ctrl-R or F5 reload, Ctrl-[ and Ctrl-] history, Ctrl-F find,
-Ctrl-wheel zoom, F12 inspector. Not Alt-arrows and Ctrl-plus: herdr takes those.
+Ctrl-plus/minus/0 and Ctrl-wheel zoom, F12 inspector. Not Alt-arrows: herdr takes those.
+
+The page's icon goes to data/web-page-icons in herdr-app's folder: <hash>.png, and
+its name in a file named after the tab, where the mod looks for it.
 """
 import argparse
+import hashlib
+import io
 import json
 import os
 import re
@@ -163,6 +168,7 @@ class Browser(Gtk.Window):
         cookies = context.get_cookie_manager()
         cookies.set_persistent_storage(str(data / "cookies.sqlite"), WebKit2.CookiePersistentStorage.SQLITE)
         cookies.set_accept_policy(WebKit2.CookieAcceptPolicy.NO_THIRD_PARTY)
+        context.set_favicon_database_directory(str(cache / "icons"))
         context.connect("download-started", lambda _, d: d.connect("decide-destination", decide_destination))
         return context
 
@@ -183,6 +189,7 @@ class Browser(Gtk.Window):
         for signal in ("notify::uri", "notify::title", "notify::is-loading", "notify::estimated-load-progress"):
             view.connect(signal, lambda *_: self.update())
         view.get_back_forward_list().connect("changed", lambda *_: self.update())
+        view.connect("notify::favicon", lambda *_: self.icon())
         view.connect("create", self.opened)
         view.connect("close", self.pop)
         view.connect("scroll-event", self.wheel)
@@ -198,6 +205,7 @@ class Browser(Gtk.Window):
             return
         self.views.remove(view)
         self.pages.set_visible_child(self.view)
+        self.icon()
         self.pages.remove(view)
         view.destroy()
         self.update()
@@ -245,6 +253,21 @@ class Browser(Gtk.Window):
             self.named = name
             herdr("tab.rename", {"id": self.tab, "name": name})
 
+    def icon(self):
+        surface = self.view.get_favicon() if self.tab else None
+        if not surface:
+            return
+        png = io.BytesIO()
+        surface.write_to_png(png)
+        name = hashlib.sha256(png.getvalue()).hexdigest()[:16] + ".png"
+        app = Path(os.environ.get("HERDR_APP_HOME") or Path.home() / ".config/herdr-app")
+        folder = app / "data/web-page-icons"
+        folder.mkdir(parents=True, exist_ok=True)
+        for file, data in ((name, png.getvalue()), (self.tab.replace("/", "_"), name.encode())):
+            part = folder / f".{os.getpid()}.part"
+            part.write_bytes(data)
+            part.replace(folder / file)
+
     def entered(self, entry):
         self.view.load_uri(address(entry.get_text()))
         self.view.grab_focus()
@@ -281,13 +304,17 @@ class Browser(Gtk.Window):
             self.view.get_find_controller().search_finish()
             self.view.grab_focus()
 
-    def wheel(self, view, event):
+    def wheel(self, _view, event):
         if not event.state & Gdk.ModifierType.CONTROL_MASK:
             return False
         _, _, by = event.get_scroll_deltas()
         by = by or {Gdk.ScrollDirection.UP: -1, Gdk.ScrollDirection.DOWN: 1}.get(event.direction, 0)
-        view.set_zoom_level(min(5, max(0.3, view.get_zoom_level() * 1.1 ** -by)))
+        self.zoom(-by)
         return True
+
+    def zoom(self, steps):
+        level = self.view.get_zoom_level() * 1.1**steps if steps else 1
+        self.view.set_zoom_level(min(5, max(0.3, level)))
 
     def key(self, _window, event):
         name = Gdk.keyval_name(event.keyval)
@@ -302,6 +329,8 @@ class Browser(Gtk.Window):
         latin = Gdk.keyval_name(latin) if latin else name
         actions = {
             "l": self.entry.grab_focus, "r": self.reload_or_stop, "f": lambda: self.show_find(True),
+            "equal": lambda: self.zoom(1), "plus": lambda: self.zoom(1), "KP_Add": lambda: self.zoom(1),
+            "minus": lambda: self.zoom(-1), "KP_Subtract": lambda: self.zoom(-1), "0": lambda: self.zoom(0),
             "bracketleft": self.go_back, "bracketright": self.view.go_forward,
         } if control and not alt else {
             "F5": self.reload_or_stop, "F12": lambda: self.view.get_inspector().show(),

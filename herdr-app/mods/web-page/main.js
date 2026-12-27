@@ -10,7 +10,25 @@ const COLORS = ["chrome", "background", "foreground", "muted", "border", "hover"
 export default class WebPage extends View {
   init(_props, cx) {
     this.state = "";
-    if (!herdr.checking()) this.start(cx);
+    if (herdr.checking()) return;
+    this.start(cx);
+    this.watchIcon(cx);
+  }
+
+  // The page's icon, which herdr-webview writes, for the tab bar: shared "web-page.icons" has
+  // tab -> image path. By a timer: watchFolder() fails where inotify instances run out.
+  watchIcon(cx) {
+    const folder = "data/web-page-icons";
+    const look = async () => {
+      const argv = this.saved(), tab = argv?.includes("--tab") && argv[argv.indexOf("--tab") + 1];
+      const name = tab && await herdr.readTextFile(`${herdr.appHome()}/${folder}/${tab.replaceAll("/", "_")}`);
+      const icons = herdr.shared("web-page.icons") ?? {};
+      if (!name || icons[tab] === `${folder}/${name}`) return;
+      const open = new Set(herdr.spaces().flatMap((s) => s.tabs).map((t) => t.id));
+      const kept = Object.entries(icons).filter(([id]) => open.has(id) || id.includes("/"));
+      herdr.setShared("web-page.icons", { ...Object.fromEntries(kept), [tab]: `${folder}/${name}` });
+    };
+    cx.timer.every(2000, (cx) => { if (herdr.window()?.visible !== false) cx.spawn(look); });
   }
 
   // The same arguments after a reload of the mod, or the page would start over.

@@ -1,8 +1,10 @@
 // Actions keys.json binds but herdr-app has no command for. Draws nothing: the
 // layout gives it an empty block, since key commands only reach shown mods.
 import { View, div } from "gpui-kit";
-import { agents, focused, hc, layout, nextCommand, notify, openOverlay, panes, run, setShared, shared, spaces } from "herdr";
+import { agents, appHome, focused, hc, layout, nextCommand, notify, openOverlay, panes, readTextFile, run, setShared, shared, spaces, writeTextFile } from "herdr";
 
+// What ctrl-0 and ctrl-shift-0 go back to; the terminal font is in px on screen.
+const ZOOM = 1.4, FONT = 16.8;
 const RAIL = 44, EXPANDED = 100, WIDTH = 120; // same limits as compact-side
 
 function findNode(node, id) {
@@ -51,9 +53,29 @@ export default class ExtraKeys extends View {
       case "worktree": return this.worktree();
       case "lazygit": return this.popup(["lazygit"]);
       case "fullscreen": return globalThis.window.toggle_fullscreen();
+      case "font-up": return this.fonts(0, 1);
+      case "font-down": return this.fonts(0, -1);
+      case "font-reset": return this.fonts(0, 0);
+      case "ui-up": return this.fonts(1);
+      case "ui-down": return this.fonts(-1);
+      case "ui-reset": return this.fonts(0);
       case "cancel": return; // swallows Escape after the prefix
       default: throw new Error("unknown command");
     }
+  }
+
+  // The app's zoom scales terminals too, so the interface's size is the zoom with the terminals'
+  // font set against it. With `font`, the terminals' only. A step of 0 goes back to normal.
+  async fonts(ui, font) {
+    const path = `${appHome()}/settings.json`, text = await readTextFile(path);
+    const person = JSON.parse(text ?? "{}");
+    const zoom = person.zoom ?? 1;
+    let size = (person.font_size ?? 14) * zoom, next = zoom;
+    if (font !== undefined) size = font ? Math.round(size + font) : FONT;
+    else next = ui ? Math.min(3, Math.max(0.5, Math.round(zoom * 10 + ui) / 10)) : ZOOM;
+    person.zoom = next;
+    person.font_size = Math.min(72, Math.max(6, Math.round(size / next * 1000) / 1000));
+    await writeTextFile(path, JSON.stringify(person, null, 2) + (text?.endsWith("\n") ? "\n" : ""), text);
   }
 
   // Back and forth between two panes, across tabs and spaces.

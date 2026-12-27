@@ -11,8 +11,13 @@ needs a `!/herdr-app/...` line in `../.gitignore`.
 - The window runs fullscreen; `f11` switches it.
 - Keys: `keys.json` takes sequences (`"ctrl-q v"`), though AGENTS.md doesn't say
   so. The prefix is `ctrl-q`; twice sends a literal one. `alt-N` is a tab,
-  `ctrl-N` and `ctrl-q N` a space. `ctrl-shift-hjkl` moves between panes, in place of
+  `ctrl-N` a space, `ctrl-q N` an agent by its
+  number in the sidebar, 1 the most urgent (a space in the TUI). `ctrl-shift-hjkl` moves between panes, in place of
   the shipped picker (`ctrl-q w`) and layout switch (palette only) keys.
+- Fonts: `ctrl-shift-=`, `ctrl-shift--` and `ctrl-shift-0` size the interface, `ctrl-=`, `ctrl--` and
+  `ctrl-0` all terminals. The app's zoom scales both, so `extra-keys` writes `zoom` and `font_size`
+  together. The latter are in the `terminal` section, so web pages and apps get them and zoom
+  themselves. The numpad's `+` is `ctrl-+` to the app, same as `ctrl-shift-=`.
 - Machine order is `shared("machines.order")`, so per computer and not in git. The app
   ignores it: sort through `compact-side/order.js` (`extra-keys` has a copy, mods can't
   import each other's files), and bind `extra-keys.space-N`, `next-space` and
@@ -20,14 +25,16 @@ needs a `!/herdr-app/...` line in `../.gitignore`.
 - Theme `dracula` has a pure black terminal background on purpose.
 - Mods: `compact-side` (clone of the shipped `sheet-side`: space numbers instead of
   colour marks, machines as a status dot and bold name, git info only when it fits,
-  fits down to 100 px, machines reorder by dragging their names), `compact-tabs` (title bar with host and clock), `extra-keys` (actions
+  fits down to 100 px, machines reorder by dragging their names, agents numbered under their
+  status), `compact-tabs` (title bar with host and clock; tabs squeeze so that all stay in sight), `extra-keys` (actions
   with no app command: last and next pane, jump to attention, rail toggle, fullscreen,
   lazygit popup), `system-toast` (notifications through notify-send),
   `compact-new` (clone of the shipped `new-menu`, the title bar's "+", with Firefox in it:
   each Firefox tab has its own profile, the first free of `~/.local/share/firefox-embed/N`),
   `gui-app` (a Wayland app in a pane, props `{argv, cwd, env}`),
   `web-page` (a web page in a tab: `../bin/herdr-webview`, WebKitGTK with a thin toolbar;
-  all pages share logins in `~/.local/share/herdr-webview`; needs `gir1.2-webkit2-4.1`).
+  all pages share logins in `~/.local/share/herdr-webview`; the site's icon reaches the tab bar
+  through `data/web-page-icons` and `shared("web-page.icons")`; needs `gir1.2-webkit2-4.1`).
 - `embedApp()` covers the mod's whole box, so `herdr-webview` draws the toolbar itself. Call
   it with no `await` before it, or right after a host call like `exec`: after any other
   `await` it can take another mod for its caller, and the app shows in that one's box.
