@@ -1,0 +1,333 @@
+#!/usr/bin/env python3
+"""herdr-webview - a web page with a thin toolbar, for a pane of herdr-app
+
+    herdr-webview [--tab ID] [--colors JSON] [URL]
+
+The `web-page` mod of herdr-app runs this. WebKitGTK, with no tabs of its own:
+links that want a new window open over the page, and Back closes them. Middle
+click and Ctrl-click open a herdr tab. All pages share cookies and logins, kept
+in ~/.local/share/herdr-webview.
+
+--tab is the herdr tab to name after the page, --colors the theme's colours.
+Keys: Ctrl-L address, Ctrl-R or F5 reload, Ctrl-[ and Ctrl-] history, Ctrl-F find,
+Ctrl-wheel zoom, F12 inspector. Not Alt-arrows and Ctrl-plus: herdr takes those.
+"""
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import uuid
+from pathlib import Path
+from urllib.parse import quote, urlsplit
+
+import gi
+
+gi.require_version("Gdk", "3.0")
+gi.require_version("Gtk", "3.0")
+gi.require_version("WebKit2", "4.1")
+from gi.repository import Gdk, GLib, Gtk, WebKit2
+
+SEARCH = "https://duckduckgo.com/?q="
+COLORS = {
+    "chrome": "#21222c", "background": "#000000", "foreground": "#f8f8f2",
+    "muted": "#b4b8cc", "border": "#44475a", "hover": "#44475a", "accent": "#bd93f9",
+}
+CSS = """
+window, .bar {{ background: {chrome}; color: {foreground}; }}
+.bar {{ padding: 2px; border-bottom: 1px solid {border}; }}
+.bar button {{ background: none; border: none; box-shadow: none; color: {muted};
+  padding: 0 5px; min-height: 22px; min-width: 18px; }}
+.bar button:hover {{ background: {hover}; color: {foreground}; }}
+.bar button:disabled {{ opacity: 0.35; }}
+.bar entry {{ background: {background}; color: {foreground}; caret-color: {foreground};
+  border: 1px solid {border}; box-shadow: none; min-height: 20px; padding: 0 6px; }}
+.bar entry:focus {{ border-color: {accent}; }}
+.bar entry progress {{ background: {accent}; border: none; min-height: 2px; }}
+"""
+
+
+def address(text):
+    """What was typed in the address field, as a URL: a page or a search."""
+    text = text.strip()
+    if not text or re.match(r"(https?|file)://|about:", text, re.IGNORECASE):
+        return text or "about:blank"
+    if text.startswith("/"):
+        return Path(text).as_uri()
+    host = re.split(r"[/?#]", text, maxsplit=1)[0]
+    name = re.sub(r":\d+$", "", host)
+    if " " not in text and re.fullmatch(r"localhost|[\w-]+\.localhost|\[[0-9a-f:]+\]|\d+(\.\d+){3}", name, re.IGNORECASE):
+        return "http://" + text
+    if " " not in text and (re.fullmatch(r"([\w-]+\.)+[^\W\d][\w-]+", name) or re.fullmatch(r"[\w-]+:\d+", host)):
+        return ("http://" if "." not in name else "https://") + text
+    return SEARCH + quote(text)
+
+
+def herdr(command, args):
+    """Tells the open window something. Without one (a plain run) nothing happens."""
+    app = shutil.which("herdr-app") or str(Path.home() / ".local/bin/herdr-app")
+    try:
+        subprocess.Popen([app, "do", command, json.dumps(args)], stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        pass
+
+
+def css_color(color):
+    """#rrggbb or #rrggbbaa as GTK's CSS takes it, None for anything else."""
+    if not re.fullmatch(r"#([0-9a-fA-F]{2}){3,4}", str(color)):
+        return None
+    red, green, blue, *alpha = bytes.fromhex(color[1:])
+    return f"rgba({red}, {green}, {blue}, {(alpha or [255])[0] / 255:.3f})"
+
+
+def desktop_env():
+    """The environment of herdr-app, our parent: in ours the display is the pane."""
+    try:
+        pairs = Path(f"/proc/{os.getppid()}/environ").read_bytes().split(b"\0")
+        env = dict(os.fsdecode(pair).split("=", 1) for pair in pairs if b"=" in pair)
+    except OSError:
+        env = {}
+    return env if "WAYLAND_DISPLAY" in env else None
+
+
+def download_path(name):
+    folder = Path(GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOWNLOAD) or Path.home())
+    name = os.path.basename(name or "").lstrip(".") or "download"
+    path, n = folder / name, 1
+    while path.exists():
+        path, n = folder / f"{Path(name).stem} ({n}){Path(name).suffix}", n + 1
+    return path
+
+
+class Browser(Gtk.Window):
+    def __init__(self, url, tab, colors):
+        super().__init__(title="Web page")
+        self.tab, self.named = tab, None
+        self.set_decorated(False)
+        self.set_default_size(1000, 700)
+        self.connect("destroy", Gtk.main_quit)
+        self.connect("key-press-event", self.key)
+
+        style = Gtk.CssProvider()
+        style.load_from_data(CSS.format(**colors).encode())
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), style, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+        self.back = self.button("go-previous-symbolic", "Back", self.go_back)
+        self.forward = self.button("go-next-symbolic", "Forward", lambda: self.view.go_forward())
+        self.reload = self.button("view-refresh-symbolic", "Reload", self.reload_or_stop)
+        self.entry = Gtk.Entry(placeholder_text="Address or search")
+        self.entry.connect("activate", self.entered)
+        self.find = Gtk.Entry(placeholder_text="Find", width_chars=18, no_show_all=True)
+        self.find.connect("changed", lambda _: self.search())
+        self.find.connect("activate", lambda _: self.view.get_find_controller().search_next())
+        outside = self.button("window-new-symbolic", "Open in the default browser", self.open_outside)
+
+        bar = Gtk.Box(spacing=2)
+        bar.get_style_context().add_class("bar")
+        for child in (self.back, self.forward, self.reload):
+            bar.pack_start(child, False, False, 0)
+        bar.pack_start(self.entry, True, True, 2)
+        bar.pack_start(self.find, False, False, 0)
+        bar.pack_start(outside, False, False, 0)
+
+        self.context = self.make_context()
+        self.pages = Gtk.Stack()
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        box.pack_start(bar, False, False, 0)
+        box.pack_start(self.pages, True, True, 0)
+        self.add(box)
+        self.views = []
+        self.push(WebKit2.WebView(web_context=self.context))
+        self.show_all()
+        if url:
+            self.view.load_uri(address(url))
+            self.view.grab_focus()
+        else:
+            self.entry.grab_focus()
+
+    @property
+    def view(self):
+        return self.views[-1]
+
+    @staticmethod
+    def make_context():
+        data = Path(GLib.get_user_data_dir()) / "herdr-webview"
+        data.mkdir(mode=0o700, parents=True, exist_ok=True)
+        cache = Path(GLib.get_user_cache_dir()) / "herdr-webview"
+        manager = WebKit2.WebsiteDataManager(base_data_directory=str(data), base_cache_directory=str(cache))
+        context = WebKit2.WebContext(website_data_manager=manager)
+        context.set_sandbox_enabled(True)
+        cookies = context.get_cookie_manager()
+        cookies.set_persistent_storage(str(data / "cookies.sqlite"), WebKit2.CookiePersistentStorage.SQLITE)
+        cookies.set_accept_policy(WebKit2.CookieAcceptPolicy.NO_THIRD_PARTY)
+        context.connect("download-started", lambda _, d: d.connect("decide-destination", decide_destination))
+        return context
+
+    @staticmethod
+    def button(icon, tip, action):
+        button = Gtk.Button.new_from_icon_name(icon, Gtk.IconSize.MENU)
+        button.set_tooltip_text(tip)
+        button.set_focus_on_click(False)
+        button.connect("clicked", lambda _: action())
+        return button
+
+    # Pages: the first one, and over it those that a page opened
+
+    def push(self, view):
+        settings = view.get_settings()
+        settings.set_enable_developer_extras(True)
+        settings.set_enable_smooth_scrolling(True)
+        for signal in ("notify::uri", "notify::title", "notify::is-loading", "notify::estimated-load-progress"):
+            view.connect(signal, lambda *_: self.update())
+        view.get_back_forward_list().connect("changed", lambda *_: self.update())
+        view.connect("create", self.opened)
+        view.connect("close", self.pop)
+        view.connect("scroll-event", self.wheel)
+        view.connect("decide-policy", self.policy)
+        view.show()
+        self.views.append(view)
+        self.pages.add(view)
+        self.pages.set_visible_child(view)
+        self.update()
+
+    def pop(self, view):
+        if len(self.views) < 2 or view not in self.views:
+            return
+        self.views.remove(view)
+        self.pages.set_visible_child(self.view)
+        self.pages.remove(view)
+        view.destroy()
+        self.update()
+        self.view.grab_focus()
+
+    def opened(self, view, _action):
+        """window.open and target=_blank. Related, so that logins in a popup can answer."""
+        popup = WebKit2.WebView.new_with_related_view(view)
+        popup.connect("ready-to-show", lambda v: (self.push(v), v.grab_focus()))
+        return popup
+
+    def policy(self, _view, decision, kind):
+        if kind in (WebKit2.PolicyDecisionType.NAVIGATION_ACTION, WebKit2.PolicyDecisionType.NEW_WINDOW_ACTION):
+            action = decision.get_navigation_action()
+            link = action.get_navigation_type() == WebKit2.NavigationType.LINK_CLICKED
+            control = action.get_modifiers() & Gdk.ModifierType.CONTROL_MASK
+            url = action.get_request().get_uri()
+            if self.tab and link and (action.get_mouse_button() == 2 or control) and url.startswith(("http://", "https://")):
+                key = uuid.uuid4().hex[:8]
+                herdr("tab.new", {"name": f"web-{key}", "mod": "web-page", "props": {"url": url, "key": key}})
+                decision.ignore()
+                return True
+        elif kind == WebKit2.PolicyDecisionType.RESPONSE and not decision.is_mime_type_supported():
+            decision.download()
+            return True
+        return False
+
+    # Toolbar
+
+    def update(self):
+        view, uri = self.view, self.view.get_uri() or ""
+        self.back.set_sensitive(view.can_go_back() or len(self.views) > 1)
+        self.forward.set_sensitive(view.can_go_forward())
+        icon = "process-stop-symbolic" if view.is_loading() else "view-refresh-symbolic"
+        self.reload.get_image().set_from_icon_name(icon, Gtk.IconSize.MENU)
+        self.entry.set_progress_fraction(view.get_estimated_load_progress() if view.is_loading() else 0)
+        if not self.entry.has_focus():
+            self.entry.set_text("" if uri == "about:blank" else uri)
+        self.name()
+
+    def name(self):
+        uri = self.view.get_uri() or ""
+        name = " ".join((self.view.get_title() or urlsplit(uri).netloc or "Web page").split())[:40]
+        if self.tab and name != self.named and not self.view.is_loading():
+            self.named = name
+            herdr("tab.rename", {"id": self.tab, "name": name})
+
+    def entered(self, entry):
+        self.view.load_uri(address(entry.get_text()))
+        self.view.grab_focus()
+
+    def go_back(self):
+        if self.view.can_go_back():
+            self.view.go_back()
+        else:
+            self.pop(self.view)
+
+    def reload_or_stop(self):
+        if self.view.is_loading():
+            self.view.stop_loading()
+        else:
+            self.view.reload()
+
+    def open_outside(self):
+        uri = self.view.get_uri() or ""
+        if uri.startswith(("http://", "https://")):
+            subprocess.Popen(["xdg-open", uri], env=desktop_env(), start_new_session=True)
+
+    def search(self):
+        finder, text = self.view.get_find_controller(), self.find.get_text()
+        if text:
+            finder.search(text, WebKit2.FindOptions.CASE_INSENSITIVE | WebKit2.FindOptions.WRAP_AROUND, 1000)
+        else:
+            finder.search_finish()
+
+    def show_find(self, shown):
+        self.find.set_visible(shown)
+        if shown:
+            self.find.grab_focus()
+        else:
+            self.view.get_find_controller().search_finish()
+            self.view.grab_focus()
+
+    def wheel(self, view, event):
+        if not event.state & Gdk.ModifierType.CONTROL_MASK:
+            return False
+        _, _, by = event.get_scroll_deltas()
+        by = by or {Gdk.ScrollDirection.UP: -1, Gdk.ScrollDirection.DOWN: 1}.get(event.direction, 0)
+        view.set_zoom_level(min(5, max(0.3, view.get_zoom_level() * 1.1 ** -by)))
+        return True
+
+    def key(self, _window, event):
+        name = Gdk.keyval_name(event.keyval)
+        control = event.state & Gdk.ModifierType.CONTROL_MASK
+        alt = event.state & Gdk.ModifierType.MOD1_MASK
+        if name == "Escape" and (self.entry.has_focus() or self.find.has_focus()):
+            self.show_find(False)
+            self.update()
+            return True
+        # By the key's place, so that they work in any keyboard layout
+        _, latin, *_ = Gdk.Keymap.get_for_display(Gdk.Display.get_default()).translate_keyboard_state(event.hardware_keycode, 0, 0)
+        latin = Gdk.keyval_name(latin) if latin else name
+        actions = {
+            "l": self.entry.grab_focus, "r": self.reload_or_stop, "f": lambda: self.show_find(True),
+            "bracketleft": self.go_back, "bracketright": self.view.go_forward,
+        } if control and not alt else {
+            "F5": self.reload_or_stop, "F12": lambda: self.view.get_inspector().show(),
+        } if not alt else {}
+        action = actions.get(name) or actions.get(latin)
+        if action:
+            action()
+        return bool(action)
+
+
+def decide_destination(download, name):
+    download.set_destination(download_path(name).as_uri())
+    return True
+
+
+def main():
+    parser = argparse.ArgumentParser(description="A web page for a pane of herdr-app")
+    parser.add_argument("--tab", help="herdr tab to name after the page")
+    parser.add_argument("--colors", type=json.loads, default={}, help="theme colours, as JSON")
+    parser.add_argument("url", nargs="?", default="")
+    args = parser.parse_args()
+    colors = {k: css_color(v) for k, v in args.colors.items() if k in COLORS and css_color(v)}
+    GLib.set_prgname("herdr-webview")
+    Browser(args.url, args.tab, {**COLORS, **colors})
+    Gtk.main()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

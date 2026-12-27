@@ -1,4 +1,4 @@
-// The menu of the title bar's "+". The shipped `new-menu` plus Firefox in a tab (`gui-app`).
+// The menu of the title bar's "+". The shipped `new-menu` plus Firefox (`gui-app`) and a web page (`web-page`) in a tab.
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { theme, spaces, panes, knownAgents, run, openOverlay, closeOverlay, props, window, keys, shared, setShared, exec, home } from "herdr";
@@ -98,6 +98,11 @@ export default class NewMenu extends View {
     this.starting = true;
     startFirefox(space).finally(() => { this.starting = false; });
   }
+  webPage(space) {
+    const key = Math.random().toString(36).slice(2, 10);
+    closeOverlay(props().overlay);
+    run("tab.new", { space, name: `web-${key}`, mod: "web-page", props: { key } });
+  }
   row(id, icon, name, action, hint = "", enabled = true, close = true) {
     const t = theme();
     return h_flex().id(id).h(31).px(9).gap(10).rounded(7).items_center().flex_none()
@@ -111,12 +116,16 @@ export default class NewMenu extends View {
     const startAgent = agent => run("tab.new", { space: space?.id, argv: agent.run });
     const installed = this.agents.filter(a => a.installed);
     const choices = this.failed ? installed : [...installed, ...this.agents.filter(a => !a.installed).slice(0, 2)];
-    return v_flex().min_h(0).w_full().h(Math.min(522, 198 + Math.max(1, choices.length + (this.failed ? 1 : 0)) * 31)).bg(t.popover).p(5).text_size(12.8)
+    return v_flex().min_h(0).w_full().h(Math.min(553, 229 + Math.max(1, choices.length + (this.failed ? 1 : 0)) * 31)).bg(t.popover).p(5).text_size(12.8)
       .id("new-menu").track_focus(this.handle)
       .on_key_down((e) => {
         if (e.modifiers.control || e.modifiers.platform || e.modifiers.alt) return;
         if (e.key === "f") {
           this.firefox(space?.id);
+          return;
+        }
+        if (e.key === "w") {
+          this.webPage(space?.id);
           return;
         }
         const agent = /^[1-9]$/.test(e.key) ? installed[Number(e.key) - 1] : null;
@@ -126,6 +135,7 @@ export default class NewMenu extends View {
       })
       .child(this.row("terminal", svg("icons/shell.svg").size(14), "Terminal", () => run("tab.new", { space: space?.id }), shortcut("tab.new")))
       .child(this.row("firefox", image("mods/compact-new/firefox.png").size(14), "Firefox", () => this.firefox(space?.id), "F", true, false))
+      .child(this.row("web-page", svg("mods/web-page/globe.svg").size(14), "Web page", () => this.webPage(space?.id), "W", true, false))
       .child(div().px(9).pt(8).pb(4).text_size(11).text_color(t.dim).child("Start an agent"))
       .child(v_flex().flex_1().min_h(0).overflow_y_scrollbar()
         .children(choices.map((a, i) => this.row(a.key, a.tint ? svg(a.icon).size(14).text_color(t.foreground) : image(a.icon).size(14), a.name,

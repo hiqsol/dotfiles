@@ -104,7 +104,8 @@ export default class CompactTabs extends View {
     const item = (tab, i) => {
       const lead = all.find(p => p.tab === tab.id && p.program?.agent) ?? all.find(p => p.tab === tab.id);
       const program = lead?.program, name = label(tab, lead), pic = tab.name.startsWith("Firefox") && lead?.mod === "gui-app"
-        ? image("mods/compact-new/firefox.png").size(12).flex_none() : programIcon(program, t.muted);
+        ? image("mods/compact-new/firefox.png").size(12).flex_none()
+        : lead?.mod === "web-page" ? svg("mods/web-page/globe.svg").size(12).flex_none().text_color(t.muted) : programIcon(program, t.muted);
       return h_flex().id(`tab-${tab.id}`).h(HEIGHT).px(7).gap(5).rounded(4).items_center().flex_none().text_size(12)
         .when(tab.active, el => el.bg(t.selected)).text_color(tab.active ? t.foreground : t.muted)
         .hover(s => s.bg(t.hover)).tooltip(name)
@@ -140,7 +141,7 @@ export default class CompactTabs extends View {
       .on_scroll_wheel(e => this.wheel(e))
       .child(h_flex().id("tab-scroll").flex_initial().min_w(0).h_full().items_center().gap(2).overflow_x_scroll().track_scroll(this.scroll)
         .children(tabs.map(item)))
-      .child(button("tab-new", "mods/workspace-chrome/plus.svg", "New tab", () => openOverlay({ mod: "compact-new", kind: "popup", width: 250, height: 543 })))
+      .child(button("tab-new", "mods/workspace-chrome/plus.svg", "New tab", () => openOverlay({ mod: "compact-new", kind: "popup", width: 250, height: 574 })))
       .child(div().flex_1())
       .when(enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
       .when(enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))

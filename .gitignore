@@ -68,6 +68,7 @@ __pycache__/
 !/herdr-app/mods/extra-keys/
 !/herdr-app/mods/gui-app/
 !/herdr-app/mods/system-toast/
+!/herdr-app/mods/web-page/
 /herdr-app/mods/*/jsconfig.json
 /herdr-app/mods/*/*.d.ts
 

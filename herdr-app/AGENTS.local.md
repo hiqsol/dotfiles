@@ -25,7 +25,12 @@ needs a `!/herdr-app/...` line in `../.gitignore`.
   lazygit popup), `system-toast` (notifications through notify-send),
   `compact-new` (clone of the shipped `new-menu`, the title bar's "+", with Firefox in it:
   each Firefox tab has its own profile, the first free of `~/.local/share/firefox-embed/N`),
-  `gui-app` (a Wayland app in a pane, props `{argv, cwd, env}`).
+  `gui-app` (a Wayland app in a pane, props `{argv, cwd, env}`),
+  `web-page` (a web page in a tab: `../bin/herdr-webview`, WebKitGTK with a thin toolbar;
+  all pages share logins in `~/.local/share/herdr-webview`; needs `gir1.2-webkit2-4.1`).
+- `embedApp()` covers the mod's whole box, so `herdr-webview` draws the toolbar itself. Call
+  it with no `await` before it, or right after a host call like `exec`: after any other
+  `await` it can take another mod for its caller, and the app shows in that one's box.
 - The app is our own build of the `embed-wayland` branch in `~/prj/herdrdev/herdr-app`, for
   `embedApp()`; `gui-app` only says so without it. `~/.local/bin/herdr-app` links to
   `~/.local/share/herdr-app-embed/herdr-app`, a copy of `target/release/herdr-app`, and
