@@ -4,7 +4,8 @@ import { View, div, svg, image } from "gpui-kit";
 import { h_flex, ScrollHandle } from "gpui-base";
 import { exec, layout, openOverlay, panes, run, settings, shared, spaces, theme, window } from "herdr";
 
-const HEIGHT = 20;
+// Tabs and buttons look HEIGHT high but take clicks over the whole BAR, up to the screen's edge.
+const BAR = 24, HEIGHT = 20;
 // About what the rest of the bar takes, besides the machine's name.
 const REST = 306, DATE = 80, PANELS = 52, TIME = 66;
 // Herdr's bundled fonts (Geist, JetBrains Mono) draw bold as regular in mods.
@@ -113,9 +114,15 @@ export default class CompactTabs extends View {
     });
     const icons = shared("web-page.icons") ?? {};
     const stop = (_e, cx) => cx.stop_propagation();
-    const button = (id, icon, tip, action, on = false) => div().id(id).w(24).h(HEIGHT).flex_none().flex().items_center().justify_center().rounded(4)
-      .when(on, el => el.bg(t.selected)).text_color(on ? t.foreground : t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
-      .accessibility_label(tip).tooltip(tip).on_mouse_down("left", stop).on_click(action).child(svg(icon).size(13));
+    const hover = id => (on, cx) => {
+      if (on) this.hovered = id;
+      else if (this.hovered === id) this.hovered = null;
+      cx.notify();
+    };
+    const button = (id, icon, tip, action, on = false) => div().id(id).w(24).h(BAR).flex_none().flex().items_center()
+      .accessibility_label(tip).tooltip(tip).on_hover(hover(id)).on_mouse_down("left", stop).on_click(action)
+      .child(div().w(24).h(HEIGHT).flex().items_center().justify_center().rounded(4).text_color(on || this.hovered === id ? t.foreground : t.dim)
+        .when(on, el => el.bg(t.selected)).when(this.hovered === id, el => el.bg(t.hover)).child(svg(icon).size(13)));
 
     // A click copies, and the text turns green until the clock's next tick or two.
     const [date, time] = now();
@@ -136,9 +143,17 @@ export default class CompactTabs extends View {
           : programIcon(program, t.muted);
       const marks = markSize(tab) && markSize(tab) + gap;
       const least = pad * 2 + String(i + 1).length * 7.5 + (pic ? gap + 12 : 0) + marks;
-      return h_flex().id(`tab-${tab.id}`).h(HEIGHT).px(pad).gap(gap).rounded(4).items_center().flex_initial().min_w(least).overflow_hidden().text_size(12)
+      const id = `tab-${tab.id}`;
+      const pill = h_flex().h(HEIGHT).px(pad).gap(gap).rounded(4).items_center().flex_initial().min_w(least).overflow_hidden().text_size(12)
         .when(tab.active, el => el.bg(t.selected)).text_color(tab.active ? t.foreground : t.muted)
-        .hover(s => s.bg(t.hover)).tooltip(name)
+        .when(this.hovered === id, el => el.bg(t.hover))
+        .child(div().flex_none().text_color(tab.active ? t.accent : t.dim).child(String(i + 1)))
+        .when(Boolean(pic), el => el.child(pic))
+        .when(!pic || longest > 20, el => el.child(div().min_w(0).max_w(longest).truncate().child(name)))
+        .when(tab.zoomed, el => el.child(div().flex_none().text_color(t.accent).child("Z")))
+        .when(tab.status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(11).flex_none().text_color(t.working).spin(900)))
+        .when(tab.status === "blocked" || tab.status === "done", el => el.child(div().size(6).flex_none().rounded(3).bg(t[tab.status])));
+      return h_flex().id(id).h(BAR).items_center().flex_initial().min_w(least).tooltip(name).on_hover(hover(id))
         .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.pressed = tab.id; if (e.click_count === 2) run("tab.rename", { id: tab.id }); })
         .on_mouse_up("left", () => {
           const from = this.pressed; this.pressed = null;
@@ -147,12 +162,7 @@ export default class CompactTabs extends View {
         })
         .on_mouse_down("middle", (_e, cx) => { cx.stop_propagation(); run("tab.close", { id: tab.id }); })
         .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: tab.id, space: space.id } } }); })
-        .child(div().flex_none().text_color(tab.active ? t.accent : t.dim).child(String(i + 1)))
-        .when(Boolean(pic), el => el.child(pic))
-        .when(!pic || longest > 20, el => el.child(div().min_w(0).max_w(longest).truncate().child(name)))
-        .when(tab.zoomed, el => el.child(div().flex_none().text_color(t.accent).child("Z")))
-        .when(tab.status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(11).flex_none().text_color(t.working).spin(900)))
-        .when(tab.status === "blocked" || tab.status === "done", el => el.child(div().size(6).flex_none().rounded(3).bg(t[tab.status])));
+        .child(pill);
     };
 
     const root = layout(), panel = findNode(root, "panel"), body = findNode(root, "panel-body");

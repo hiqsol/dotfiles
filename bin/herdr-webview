@@ -41,15 +41,19 @@ COLORS = {
     "chrome": "#21222c", "background": "#000000", "foreground": "#f8f8f2",
     "muted": "#b4b8cc", "border": "#44475a", "hover": "#44475a", "accent": "#bd93f9",
 }
+# The toolbar's sizes are those of the title bar (`compact-tabs`): 24 px high, 12 px text,
+# 13 px icons, times herdr-app's zoom. An embedded app isn't scaled by it.
+ICON = 13
 CSS = """
 window, .bar {{ background: {chrome}; color: {foreground}; }}
-.bar {{ padding: 2px; border-bottom: 1px solid {border}; }}
+tooltip {{ font-size: {text}px; }}
+.bar {{ padding: {pad}px; font-size: {text}px; border-bottom: 1px solid {border}; }}
 .bar button {{ background: none; border: none; box-shadow: none; color: {muted};
-  padding: 0 5px; min-height: 22px; min-width: 18px; }}
+  padding: 0 {side}px; min-height: {inner}px; min-width: {icon}px; }}
 .bar button:hover {{ background: {hover}; color: {foreground}; }}
 .bar button:disabled {{ opacity: 0.35; }}
 .bar entry {{ background: {background}; color: {foreground}; caret-color: {foreground};
-  border: 1px solid {border}; box-shadow: none; min-height: 20px; padding: 0 6px; }}
+  border: 1px solid {border}; box-shadow: none; min-height: {field}px; padding: 0 {side}px; }}
 .bar entry:focus {{ border-color: {accent}; }}
 .bar entry progress {{ background: {accent}; border: none; min-height: 2px; }}
 """
@@ -79,6 +83,25 @@ def herdr(command, args):
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except OSError:
         pass
+
+
+def app_home():
+    return Path(os.environ.get("HERDR_APP_HOME") or Path.home() / ".config/herdr-app")
+
+
+def app_zoom():
+    """herdr-app's zoom, None if it can't be read (say, half written)."""
+    try:
+        zoom = float(json.loads((app_home() / "settings.json").read_text()).get("zoom") or 1)
+    except (OSError, ValueError, TypeError, AttributeError):
+        return None
+    return min(5, max(0.3, zoom))
+
+
+def css_sizes(zoom):
+    inner = round(24 * zoom) - 2 * round(zoom) - 1  # less the padding and the line below
+    return {"text": round(12 * zoom, 2), "icon": round(ICON * zoom), "pad": round(zoom),
+            "side": round(5 * zoom), "inner": inner, "field": inner - 2}
 
 
 def css_color(color):
@@ -118,9 +141,9 @@ class Browser(Gtk.Window):
         self.connect("destroy", Gtk.main_quit)
         self.connect("key-press-event", self.key)
 
-        style = Gtk.CssProvider()
-        style.load_from_data(CSS.format(**colors).encode())
-        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), style, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        self.colors, self.scale, self.icons = colors, None, []
+        self.style = Gtk.CssProvider()
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), self.style, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 
         self.back = self.button("go-previous-symbolic", "Back", self.go_back)
         self.forward = self.button("go-next-symbolic", "Forward", lambda: self.view.go_forward())
@@ -139,6 +162,10 @@ class Browser(Gtk.Window):
         bar.pack_start(self.entry, True, True, 2)
         bar.pack_start(self.find, False, False, 0)
         bar.pack_start(outside, False, False, 0)
+
+        self.rescale()
+        # By a timer: a file monitor fails where inotify instances run out
+        GLib.timeout_add_seconds(1, self.rescale)
 
         self.context = self.make_context()
         self.pages = Gtk.Stack()
@@ -174,9 +201,19 @@ class Browser(Gtk.Window):
         context.connect("download-started", lambda _, d: d.connect("decide-destination", decide_destination))
         return context
 
-    @staticmethod
-    def button(icon, tip, action):
+    def rescale(self):
+        """Sizes the toolbar by herdr-app's zoom, which can change while the page is open."""
+        zoom = app_zoom() or self.scale or 1
+        if zoom != self.scale:
+            self.scale = zoom
+            self.style.load_from_data(CSS.format(**self.colors, **css_sizes(zoom)).encode())
+            for image in self.icons:
+                image.set_pixel_size(round(ICON * zoom))
+        return True
+
+    def button(self, icon, tip, action):
         button = Gtk.Button.new_from_icon_name(icon, Gtk.IconSize.MENU)
+        self.icons.append(button.get_image())
         button.set_tooltip_text(tip)
         button.set_focus_on_click(False)
         button.connect("clicked", lambda _: action())
@@ -270,8 +307,7 @@ class Browser(Gtk.Window):
         png = io.BytesIO()
         surface.write_to_png(png)
         name = hashlib.sha256(png.getvalue()).hexdigest()[:16] + ".png"
-        app = Path(os.environ.get("HERDR_APP_HOME") or Path.home() / ".config/herdr-app")
-        folder = app / "data/web-page-icons"
+        folder = app_home() / "data/web-page-icons"
         folder.mkdir(parents=True, exist_ok=True)
         for file, data in ((name, png.getvalue()), (self.tab.replace("/", "_"), name.encode())):
             part = folder / f".{os.getpid()}.part"
