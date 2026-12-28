@@ -5,8 +5,8 @@ Tracked in the dotfiles repo: this file, `keys.json`, `settings.json`,
 `layouts/compact.json`, `themes/dracula.json` and the mods below. A new own file
 needs a `!/herdr-app/...` line in `../.gitignore`.
 
-- Layout `compact`: most space to terminals. Sidebar is 120 px, or a 44 px
-  rail when folded; the title bar is 24 px, no pane headers, margins, rounded corners
+- Layout `compact`: most space to terminals. Sidebar is 160 px, or a 44 px
+  rail when folded; the title bar is 28 px, no pane headers, margins, rounded corners
   or `terminal_padding` (it is `[horizontal, vertical]`; every px can cost a row).
 - The window runs fullscreen; `f11` switches it.
 - Keys: `keys.json` takes sequences (`"ctrl-q v"`), though AGENTS.md doesn't say
@@ -16,7 +16,9 @@ needs a `!/herdr-app/...` line in `../.gitignore`.
   the shipped picker (`ctrl-q w`) and layout switch (palette only) keys.
 - Fonts: `ctrl-shift-=`, `ctrl-shift--` and `ctrl-shift-0` size the interface, `ctrl-=`, `ctrl--` and
   `ctrl-0` all terminals. The app's zoom scales both, so `extra-keys` writes `zoom` and `font_size`
-  together. The latter are in the `terminal` section, so web pages and apps get them and zoom
+  together. Normal is zoom 1 with 17 px text: our mods, the layout and `../bin/herdr-webview` have
+  those sizes themselves, while the shipped mods (menus, palette, settings) keep their 12-13 px.
+  The `font-*` keys are in the `terminal` section, so web pages and apps get them and zoom
   themselves. The numpad's `+` is `ctrl-+` to the app, same as `ctrl-shift-=`.
 - Machine order is `shared("machines.order")`, so per computer and not in git. The app
   ignores it: sort through `compact-side/order.js` (`extra-keys` has a copy, mods can't
@@ -38,6 +40,10 @@ needs a `!/herdr-app/...` line in `../.gitignore`.
 - `embedApp()` covers the mod's whole box, so `herdr-webview` draws the toolbar itself. Call
   it with no `await` before it, or right after a host call like `exec`: after any other
   `await` it can take another mod for its caller, and the app shows in that one's box.
+- Sharp text: our build also has the `pixel-fonts` branch (on top of `embed-wayland`): text in greyscale,
+  at whole-pixel sizes and places, stems fitted to pixels (`vendor/gpui-pre-wgpu/src/crisp.rs`). The build
+  before it is `~/.local/share/herdr-app-embed/herdr-app.before-crisp`. To build:
+  `source target/sysroot/env && mise x zig@0.16 -- cargo build --release --locked` in bash.
 - The app is our own build of the `embed-wayland` branch in `~/prj/herdrdev/herdr-app`, for
   `embedApp()`; `gui-app` only says so without it. `~/.local/bin/herdr-app` links to
   `~/.local/share/herdr-app-embed/herdr-app`, a copy of `target/release/herdr-app`, and

@@ -126,7 +126,7 @@
           "id": "tabs",
           "type": "block",
           "size": {
-            "px": 24
+            "px": 28
           },
           "window_drag": true,
           "content": {

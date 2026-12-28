@@ -42,8 +42,8 @@ COLORS = {
     "muted": "#b4b8cc", "border": "#44475a", "hover": "#44475a", "accent": "#bd93f9",
 }
 # The toolbar's sizes are those of the title bar (`compact-tabs`): 24 px high, 12 px text,
-# 13 px icons, times herdr-app's zoom. An embedded app isn't scaled by it.
-ICON = 13
+# 17 px icons, times herdr-app's zoom. An embedded app isn't scaled by it.
+ICON = 17
 CSS = """
 window, .bar {{ background: {chrome}; color: {foreground}; }}
 tooltip {{ font-size: {text}px; }}
@@ -99,8 +99,8 @@ def app_zoom():
 
 
 def css_sizes(zoom):
-    inner = round(24 * zoom) - 2 * round(zoom) - 1  # less the padding and the line below
-    return {"text": round(12 * zoom, 2), "icon": round(ICON * zoom), "pad": round(zoom),
+    inner = round(28 * zoom) - 2 * round(zoom) - 1  # less the padding and the line below
+    return {"text": round(17 * zoom), "icon": round(ICON * zoom), "pad": round(zoom),
             "side": round(5 * zoom), "inner": inner, "field": inner - 2}
 
 

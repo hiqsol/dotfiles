@@ -4,8 +4,8 @@ import { View, div } from "gpui-kit";
 import { agents, appHome, focused, hc, layout, nextCommand, notify, openOverlay, panes, readTextFile, run, setShared, shared, spaces, writeTextFile } from "herdr";
 
 // What ctrl-0 and ctrl-shift-0 go back to; the terminal font is in px on screen.
-const ZOOM = 1.4, FONT = 16.8;
-const RAIL = 44, EXPANDED = 100, WIDTH = 120; // same limits as compact-side
+const ZOOM = 1, FONT = 17;
+const RAIL = 44, EXPANDED = 140, WIDTH = 160; // same limits as compact-side
 
 function findNode(node, id) {
   if (node?.id === id) return node;

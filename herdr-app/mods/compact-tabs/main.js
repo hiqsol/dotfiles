@@ -1,13 +1,14 @@
-// A 24 px title bar: numbered tabs, +, Files and Changes, machine and clock,
+// A 28 px title bar: numbered tabs, +, Files and Changes, machine and clock,
 // window buttons. Based on the shipped `tabs` mod.
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, ScrollHandle } from "gpui-base";
 import { exec, layout, openOverlay, panes, run, settings, shared, spaces, theme, window } from "herdr";
 
 // Tabs and buttons look HEIGHT high but take clicks over the whole BAR, up to the screen's edge.
-const BAR = 24, HEIGHT = 20;
+const BAR = 28, HEIGHT = 26;
 // About what the rest of the bar takes, besides the machine's name.
-const REST = 306, DATE = 80, PANELS = 52, TIME = 66;
+const REST = 430, DATE = 118, PANELS = 60, TIME = 96;
+const DIGIT = 10.5; // a tab number's, in px
 // Herdr's bundled fonts (Geist, JetBrains Mono) draw bold as regular in mods.
 const BOLD_FONT = "Noto Sans";
 
@@ -21,14 +22,14 @@ function findNode(node, id) {
 }
 
 // The app has one generic icon for all shells. zsh.svg is from Simple Icons (CC0);
-// fish.svg is our own: the official ASCII-art fish is unreadable at 12 px.
+// fish.svg is our own: the official ASCII-art fish is unreadable this small.
 const SHELL_ICONS = { fish: "mods/compact-tabs/fish.svg", zsh: "mods/compact-tabs/zsh.svg" };
 
 function programIcon(program, color) {
   const shell = program?.shell && SHELL_ICONS[program.name];
   const path = shell || program?.icon;
   if (!path) return null;
-  return shell || program.tint ? svg(path).size(12).flex_none().text_color(color) : image(path).size(12).flex_none();
+  return shell || program.tint ? svg(path).size(16).flex_none().text_color(color) : image(path).size(16).flex_none();
 }
 
 // Drops a status glyph, keeps a leading bracket or quote.
@@ -92,10 +93,10 @@ export default class CompactTabs extends View {
     const leadOf = tab => all.find(p => p.tab === tab.id && p.program?.agent) ?? all.find(p => p.tab === tab.id);
     // Every tab stays in sight with its number, icon and status mark. As they get more, names
     // shrink, then the space around them, names go, then the date, the panel buttons, the time.
-    const markSize = tab => (tab.zoomed ? 8 : 0) + (tab.status === "working" ? 11 : tab.status === "blocked" || tab.status === "done" ? 6 : 0);
-    const bare = tabs.reduce((sum, tab, i) => sum + String(i + 1).length * 7.5 + 12 + markSize(tab), 0);
+    const markSize = tab => (tab.zoomed ? 11 : 0) + (tab.status === "working" ? 15 : tab.status === "blocked" || tab.status === "done" ? 8 : 0);
+    const bare = tabs.reduce((sum, tab, i) => sum + String(i + 1).length * DIGIT + 16 + markSize(tab), 0);
     const needs = (pad, gap) => bare + tabs.reduce((sum, tab) => sum + pad * 2 + gap * (markSize(tab) ? 3 : 2) + 2, 0);
-    let avail = this.width - REST - (space?.machine ?? this.host).length * 8;
+    let avail = this.width - REST - (space?.machine ?? this.host).length * 11;
     const hidden = {};
     for (const [part, size] of [["date", DATE], ["panels", PANELS], ["time", TIME]]) {
       if (needs(1, 1) <= avail) break;
@@ -103,12 +104,12 @@ export default class CompactTabs extends View {
       avail += size;
     }
     // Comfortable while names still get some room, else tighter.
-    const [pad, gap] = [[7, 5, 75], [4, 3, 40], [3, 2, 0]].find(([pad, gap, name]) => needs(pad, gap) + tabs.length * name <= avail) ?? (needs(2, 2) <= avail ? [2, 2] : [1, 1]);
+    const [pad, gap] = [[7, 5, 105], [4, 3, 56], [3, 2, 0]].find(([pad, gap, name]) => needs(pad, gap) + tabs.length * name <= avail) ?? (needs(2, 2) <= avail ? [2, 2] : [1, 1]);
     // The longest name that fits: short names stay whole while long ones give way.
-    const lengths = tabs.map(tab => label(tab, leadOf(tab)).length * 7).sort((a, b) => a - b);
-    let room = avail - needs(pad, gap), longest = 170;
+    const lengths = tabs.map(tab => label(tab, leadOf(tab)).length * 9.5).sort((a, b) => a - b);
+    let room = avail - needs(pad, gap), longest = 240;
     lengths.some((length, i) => {
-      longest = Math.min(170, Math.max(0, room / (tabs.length - i)));
+      longest = Math.min(240, Math.max(0, room / (tabs.length - i)));
       room -= length;
       return length > longest;
     });
@@ -119,10 +120,10 @@ export default class CompactTabs extends View {
       else if (this.hovered === id) this.hovered = null;
       cx.notify();
     };
-    const button = (id, icon, tip, action, on = false) => div().id(id).w(24).h(BAR).flex_none().flex().items_center()
+    const button = (id, icon, tip, action, on = false) => div().id(id).w(28).h(BAR).flex_none().flex().items_center()
       .accessibility_label(tip).tooltip(tip).on_hover(hover(id)).on_mouse_down("left", stop).on_click(action)
-      .child(div().w(24).h(HEIGHT).flex().items_center().justify_center().rounded(4).text_color(on || this.hovered === id ? t.foreground : t.dim)
-        .when(on, el => el.bg(t.selected)).when(this.hovered === id, el => el.bg(t.hover)).child(svg(icon).size(13)));
+      .child(div().w(28).h(HEIGHT).flex().items_center().justify_center().rounded(4).text_color(on || this.hovered === id ? t.foreground : t.dim)
+        .when(on, el => el.bg(t.selected)).when(this.hovered === id, el => el.bg(t.hover)).child(svg(icon).size(17)));
 
     // A click copies, and the text turns green until the clock's next tick or two.
     const [date, time] = now();
@@ -138,21 +139,21 @@ export default class CompactTabs extends View {
     const item = (tab, i) => {
       const lead = leadOf(tab);
       const program = lead?.program, name = label(tab, lead), pic = tab.name.startsWith("Firefox") && lead?.mod === "gui-app"
-        ? image("mods/compact-new/firefox.png").size(12).flex_none()
-        : lead?.mod === "web-page" ? (icons[tab.id] ? image(icons[tab.id]).size(12).flex_none() : svg("mods/web-page/globe.svg").size(12).flex_none().text_color(t.muted))
+        ? image("mods/compact-new/firefox.png").size(16).flex_none()
+        : lead?.mod === "web-page" ? (icons[tab.id] ? image(icons[tab.id]).size(16).flex_none() : svg("mods/web-page/globe.svg").size(16).flex_none().text_color(t.muted))
           : programIcon(program, t.muted);
       const marks = markSize(tab) && markSize(tab) + gap;
-      const least = pad * 2 + String(i + 1).length * 7.5 + (pic ? gap + 12 : 0) + marks;
+      const least = pad * 2 + String(i + 1).length * DIGIT + (pic ? gap + 16 : 0) + marks;
       const id = `tab-${tab.id}`;
-      const pill = h_flex().h(HEIGHT).px(pad).gap(gap).rounded(4).items_center().flex_initial().min_w(least).overflow_hidden().text_size(12)
+      const pill = h_flex().h(HEIGHT).px(pad).gap(gap).rounded(4).items_center().flex_initial().min_w(least).overflow_hidden().text_size(17)
         .when(tab.active, el => el.bg(t.selected)).text_color(tab.active ? t.foreground : t.muted)
         .when(this.hovered === id, el => el.bg(t.hover))
         .child(div().flex_none().text_color(tab.active ? t.accent : t.dim).child(String(i + 1)))
         .when(Boolean(pic), el => el.child(pic))
-        .when(!pic || longest > 20, el => el.child(div().min_w(0).max_w(longest).truncate().child(name)))
+        .when(!pic || longest > 28, el => el.child(div().min_w(0).max_w(longest).truncate().child(name)))
         .when(tab.zoomed, el => el.child(div().flex_none().text_color(t.accent).child("Z")))
-        .when(tab.status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(11).flex_none().text_color(t.working).spin(900)))
-        .when(tab.status === "blocked" || tab.status === "done", el => el.child(div().size(6).flex_none().rounded(3).bg(t[tab.status])));
+        .when(tab.status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(15).flex_none().text_color(t.working).spin(900)))
+        .when(tab.status === "blocked" || tab.status === "done", el => el.child(div().size(8).flex_none().rounded(4).bg(t[tab.status])));
       return h_flex().id(id).h(BAR).items_center().flex_initial().min_w(least).tooltip(name).on_hover(hover(id))
         .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.pressed = tab.id; if (e.click_count === 2) run("tab.rename", { id: tab.id }); })
         .on_mouse_up("left", () => {
@@ -161,7 +162,7 @@ export default class CompactTabs extends View {
           else run("tab.select", { id: tab.id });
         })
         .on_mouse_down("middle", (_e, cx) => { cx.stop_propagation(); run("tab.close", { id: tab.id }); })
-        .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: tab.id, space: space.id } } }); })
+        .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "menu", kind: "popup", width: 270, props: { tab: "tab", target: { id: tab.id, space: space.id } } }); })
         .child(pill);
     };
 
@@ -182,11 +183,11 @@ export default class CompactTabs extends View {
       .on_scroll_wheel(e => this.wheel(e))
       .child(h_flex().id("tab-scroll").flex_initial().min_w(0).h_full().items_center().gap(pad < 2 ? 1 : 2).overflow_x_scroll().track_scroll(this.scroll)
         .children(tabs.map(item)))
-      .child(button("tab-new", "mods/workspace-chrome/plus.svg", "New tab", () => openOverlay({ mod: "compact-new", kind: "popup", width: 250, height: 574 })))
+      .child(button("tab-new", "mods/workspace-chrome/plus.svg", "New tab", () => openOverlay({ mod: "compact-new", kind: "popup", width: 340, height: 594 })))
       .child(div().flex_1())
       .when(enabled.includes("files") && !hidden.panels, el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
       .when(enabled.includes("changes") && !hidden.panels, el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))
-      .child(h_flex().px(6).gap(8).flex_none().text_size(12).text_color(t.muted)
+      .child(h_flex().px(6).gap(8).flex_none().text_size(17).text_color(t.muted)
         .child(div().font_family(BOLD_FONT).font_bold().text_color(t.accent).child(space?.machine ?? this.host))
         .child(h_flex().gap(7).font_family(settings().font_family ?? "JetBrains Mono")
           .when(!hidden.date, el => el.child(copyable("clock-date", date, "Copy date", () => now()[0])))

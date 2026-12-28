@@ -35,7 +35,7 @@ export default class GuiApp extends View {
 
   render() {
     const t = herdr.theme();
-    return v_flex().size_full().items_center().justify_center().gap(8).bg(t.background).text_size(13).text_color(t.muted)
+    return v_flex().size_full().items_center().justify_center().gap(8).bg(t.background).text_size(17).text_color(t.muted)
       .child(this.state)
       .when(!this.running && this.argv.length > 0, (el) => el.child(
         div().id("again").px(10).py(4).rounded(4).bg(t.raised).hover((s) => s.bg(t.hover)).text_color(t.foreground)
