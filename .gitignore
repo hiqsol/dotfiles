@@ -87,6 +87,7 @@ __pycache__/
 
 # browsers: profiles hold logins, cookies, keys
 /mozilla/
+/antigravity/
 /chromium/
 /google-chrome/
 
@@ -107,6 +108,7 @@ __pycache__/
 /arkrc
 /bluedevilglobalrc
 /dolphinrc
+/drkonqirc
 /gwenviewrc
 /kactivitymanagerd-statsrc
 /kactivitymanagerdrc
