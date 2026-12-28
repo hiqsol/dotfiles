@@ -6,7 +6,8 @@
 The `web-page` mod of herdr-app runs this. WebKitGTK, with no tabs of its own:
 links that want a new window open over the page, and Back closes them. Middle
 click and Ctrl-click open a herdr tab. All pages share cookies and logins, kept
-in ~/.local/share/herdr-webview.
+in ~/.local/share/herdr-webview, along with the visited pages, which the address field
+suggests (Up, Down, Enter), and each site's zoom.
 
 --tab is the herdr tab to name after the page, --colors the theme's colours.
 Keys: Ctrl-W close, Ctrl-L address, Ctrl-R or F5 reload, Ctrl-[ and Ctrl-] history, Ctrl-F find,
@@ -22,8 +23,10 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import subprocess
 import sys
+import time
 import uuid
 from pathlib import Path
 from urllib.parse import quote, urlsplit
@@ -33,7 +36,7 @@ import gi
 gi.require_version("Gdk", "3.0")
 gi.require_version("Gtk", "3.0")
 gi.require_version("WebKit2", "4.1")
-from gi.repository import Gdk, GLib, Gtk, WebKit2
+from gi.repository import Gdk, GLib, Gtk, Pango, WebKit2
 
 CLOSED = 10  # exit code after Ctrl-W: the mod then closes the pane too
 SEARCH = "https://duckduckgo.com/?q="
@@ -55,6 +58,10 @@ tooltip {{ font-size: {text}px; }}
 .bar entry {{ background: {background}; color: {foreground}; caret-color: {foreground};
   border: 1px solid {border}; box-shadow: none; min-height: {field}px; padding: 0 {side}px; }}
 .bar entry:focus {{ border-color: {accent}; }}
+.suggest {{ background: {chrome}; color: {foreground}; font-size: {text}px; border-bottom: 1px solid {border}; }}
+.suggest row {{ background: {chrome}; padding: {side}px; }}
+.suggest row:hover, .suggest row:selected {{ background: {hover}; color: {foreground}; }}
+.suggest .url {{ color: {muted}; }}
 .bar entry progress {{ background: {accent}; border: none; min-height: 2px; }}
 """
 
@@ -131,6 +138,67 @@ def download_path(name):
     return path
 
 
+def site(url):
+    """The host a zoom level belongs to, None for what isn't a web page."""
+    parts = urlsplit(url or "")
+    return parts.netloc.rpartition("@")[2].lower() if parts.scheme in ("http", "https") else None
+
+
+class Memory:
+    """Visited pages and the zoom of sites, in one database for the processes of all pages.
+    Browsing goes on without it when it can't be used."""
+
+    def __init__(self, path):
+        self.db = None
+        try:
+            self.db = sqlite3.connect(path, timeout=1, isolation_level=None)
+            self.db.execute("PRAGMA journal_mode = WAL")
+            self.db.execute("PRAGMA synchronous = NORMAL")
+            self.db.execute("CREATE TABLE IF NOT EXISTS pages (url TEXT PRIMARY KEY, title TEXT NOT NULL DEFAULT '',"
+                            " visits INTEGER NOT NULL, last REAL NOT NULL)")
+            self.db.execute("CREATE TABLE IF NOT EXISTS zoom (site TEXT PRIMARY KEY, level REAL NOT NULL)")
+        except sqlite3.Error as error:
+            print(f"herdr-webview: no history: {error}", file=sys.stderr)
+
+    def run(self, sql, *args):
+        try:
+            return self.db.execute(sql, args).fetchall() if self.db else []
+        except sqlite3.Error as error:
+            print(f"herdr-webview: history: {error}", file=sys.stderr)
+            return []
+
+    def visit(self, url):
+        if site(url):
+            self.run("INSERT INTO pages (url, visits, last) VALUES (?, 1, ?)"
+                     " ON CONFLICT (url) DO UPDATE SET visits = visits + 1, last = excluded.last", url, time.time())
+
+    def title(self, url, title):
+        self.run("UPDATE pages SET title = ? WHERE url = ?", title, url)
+
+    def suggest(self, text, count=8):
+        """Pages with all the words in their address or title: (url, title), the likeliest first."""
+        words, now = text.casefold().split(), time.time()
+        found = []
+        for url, title, visits, last in self.run("SELECT url, title, visits, last FROM pages") if words else []:
+            short = re.sub(r"^https?://(www\.)?", "", url).casefold()
+            if all(word in url.casefold() or word in title.casefold() for word in words):
+                score = visits / (1 + max(0, now - last) / 86400 / 7)
+                found.append((short.startswith(words[0]), score, last, url, title))
+        return [(url, title) for *_, url, title in sorted(found, reverse=True)[:count]]
+
+    def zoom(self, url):
+        rows = self.run("SELECT level FROM zoom WHERE site = ?", site(url))
+        return rows[0][0] if rows else 1
+
+    def set_zoom(self, url, level):
+        if not site(url):
+            return
+        if abs(level - 1) < 0.01:
+            self.run("DELETE FROM zoom WHERE site = ?", site(url))
+        else:
+            self.run("INSERT OR REPLACE INTO zoom VALUES (?, ?)", site(url), level)
+
+
 class Browser(Gtk.Window):
     def __init__(self, url, tab, colors):
         super().__init__(title="Web page")
@@ -150,6 +218,8 @@ class Browser(Gtk.Window):
         self.reload = self.button("view-refresh-symbolic", "Reload", self.reload_or_stop)
         self.entry = Gtk.Entry(placeholder_text="Address or search")
         self.entry.connect("activate", self.entered)
+        self.entry.connect("changed", lambda _: self.suggest())
+        self.entry.connect("focus-out-event", lambda *_: self.suggestions.hide())
         self.find = Gtk.Entry(placeholder_text="Find", width_chars=18, no_show_all=True)
         self.find.connect("changed", lambda _: self.search())
         self.find.connect("activate", lambda _: self.view.get_find_controller().search_next())
@@ -163,15 +233,24 @@ class Browser(Gtk.Window):
         bar.pack_start(self.find, False, False, 0)
         bar.pack_start(outside, False, False, 0)
 
+        # Over the page and not a popup, which would take the keyboard from the field
+        self.suggestions = Gtk.ListBox(valign=Gtk.Align.START, no_show_all=True, can_focus=False)
+        self.suggestions.get_style_context().add_class("suggest")
+        self.suggestions.connect("row-activated", lambda _, row: self.go(row.url))
+
         self.rescale()
         # By a timer: a file monitor fails where inotify instances run out
         GLib.timeout_add_seconds(1, self.rescale)
 
         self.context = self.make_context()
+        self.memory = Memory(Path(GLib.get_user_data_dir()) / "herdr-webview/history.sqlite")
         self.pages = Gtk.Stack()
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         box.pack_start(bar, False, False, 0)
-        box.pack_start(self.pages, True, True, 0)
+        over = Gtk.Overlay()
+        over.add(self.pages)
+        over.add_overlay(self.suggestions)
+        box.pack_start(over, True, True, 0)
         self.add(box)
         self.views = []
         self.push(WebKit2.WebView(web_context=self.context))
@@ -229,6 +308,11 @@ class Browser(Gtk.Window):
             view.connect(signal, lambda *_: self.update())
         view.get_back_forward_list().connect("changed", lambda *_: self.update())
         view.connect("notify::favicon", lambda *_: self.icon())
+        view.failed, view.shown = None, None  # addresses: of a load that failed, of the page
+        view.connect("load-failed", lambda v, _, uri, *__: setattr(v, "failed", uri))
+        view.connect("load-changed", self.loaded)
+        view.connect("notify::uri", self.moved)
+        view.connect("notify::title", lambda v, _: v.get_title() and self.memory.title(v.get_uri(), v.get_title()))
         view.connect("create", self.opened)
         view.connect("close", self.pop)
         view.connect("scroll-event", self.wheel)
@@ -280,6 +364,22 @@ class Browser(Gtk.Window):
             return True
         return False
 
+    def loaded(self, view, event):
+        if event == WebKit2.LoadEvent.COMMITTED:
+            view.shown = view.get_uri()
+            view.set_zoom_level(self.memory.zoom(view.shown))
+            if view.failed != view.shown:  # else it is WebKit's error page, a load of its own
+                self.memory.visit(view.shown)
+            view.failed = None
+
+    def moved(self, view, _):
+        """An address that a page's script changed, with nothing loaded."""
+        uri = view.get_uri()
+        if not view.is_loading() and uri != view.shown and site(uri) == site(view.shown):
+            view.shown = uri
+            self.memory.visit(uri)
+            self.memory.title(uri, view.get_title() or "")
+
     # Toolbar
 
     def update(self):
@@ -315,8 +415,42 @@ class Browser(Gtk.Window):
             part.replace(folder / file)
 
     def entered(self, entry):
-        self.view.load_uri(address(entry.get_text()))
+        row = self.suggestions.get_selected_row() if self.suggestions.get_visible() else None
+        self.go(row.url if row else address(entry.get_text()))
+
+    def go(self, url):
+        self.suggestions.hide()
+        self.view.load_uri(url)
         self.view.grab_focus()
+
+    def suggest(self):
+        """Lists the visited pages that match what is being typed."""
+        if not self.entry.has_focus():
+            return
+        for row in self.suggestions.get_children():
+            row.destroy()
+        found = self.memory.suggest(self.entry.get_text())
+        for url, title in found:
+            line = Gtk.Box(spacing=8)
+            for text, name in ((title, "title"), (url, "url")):
+                if text:
+                    label = Gtk.Label(label=text, ellipsize=Pango.EllipsizeMode.END, xalign=0)
+                    label.get_style_context().add_class(name)
+                    line.pack_start(label, name == "url", name == "url", 0)
+            row = Gtk.ListBoxRow(can_focus=False)
+            row.url = url
+            row.add(line)
+            row.show_all()
+            self.suggestions.add(row)
+        self.suggestions.unselect_all()
+        self.suggestions.set_visible(bool(found))
+
+    def choose(self, step):
+        """Moves through the suggestions; past either end is what was typed."""
+        rows, row = self.suggestions.get_children(), self.suggestions.get_selected_row()
+        at = (row.get_index() if row else -1) + step
+        at = len(rows) - 1 if at == -2 else at
+        self.suggestions.select_row(rows[at] if 0 <= at < len(rows) else None)
 
     def go_back(self):
         if self.view.can_go_back():
@@ -359,13 +493,22 @@ class Browser(Gtk.Window):
         return True
 
     def zoom(self, steps):
-        level = self.view.get_zoom_level() * 1.1**steps if steps else 1
-        self.view.set_zoom_level(min(5, max(0.3, level)))
+        level = min(5, max(0.3, self.view.get_zoom_level() * 1.1**steps if steps else 1))
+        self.view.set_zoom_level(level)
+        self.memory.set_zoom(self.view.get_uri(), level)
 
     def key(self, _window, event):
         name = Gdk.keyval_name(event.keyval)
         control = event.state & Gdk.ModifierType.CONTROL_MASK
         alt = event.state & Gdk.ModifierType.MOD1_MASK
+        if self.suggestions.get_visible() and self.entry.has_focus():
+            step = {"Down": 1, "Up": -1}.get(name)
+            if step:
+                self.choose(step)
+                return True
+            if name == "Escape":
+                self.suggestions.hide()
+                return True
         if name == "Escape" and (self.entry.has_focus() or self.find.has_focus()):
             self.show_find(False)
             self.update()
