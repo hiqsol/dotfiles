@@ -34,9 +34,18 @@ needs a `!/herdr-app/...` line in `../.gitignore`.
   `compact-new` (clone of the shipped `new-menu`, the title bar's "+", with Firefox in it:
   each Firefox tab has its own profile, the first free of `~/.local/share/firefox-embed/N`),
   `gui-app` (a Wayland app in a pane, props `{argv, cwd, env}`),
-  `web-page` (a web page in a tab: `../bin/herdr-webview`, WebKitGTK with a thin toolbar;
-  all pages share logins in `~/.local/share/herdr-webview`; the site's icon reaches the tab bar
-  through `data/web-page-icons` and `shared("web-page.icons")`; needs `gir1.2-webkit2-4.1`).
+  `web-page` (a web page in a tab: a tab of the everyday Firefox through herdr-bridge, see below,
+  else `../bin/herdr-webview`, WebKitGTK with a thin toolbar, whose pages share logins in
+  `~/.local/share/herdr-webview`; the site's icon reaches the tab bar through
+  `shared("web-page.icons")`, Firefox's ones by the link `data/firefox-icons` to the bridge's cache,
+  as `image()` draws only what is in the app's folder; needs `gir1.2-webkit2-4.1`).
+- Firefox tabs in herdr: `~/prj/herdrdev/herdr-firefox` (README there; source of `mods/web-page`,
+  the Firefox extension, and `install/install`, also `--undo`). `../bin/herdr-app-launch` and the
+  menu entry of Firefox start both through `herdr-bridge` (user service), as one Wayland client:
+  if the bridge crashes, both windows close. It ends by itself 30 s after both are closed and
+  starts with the next one, so an update of it needs no restart. `HERDR_BRIDGE=off` before either starts it without. A
+  Firefox started otherwise can't show in herdr. Log: `journalctl --user -u herdr-bridge`.
+  What was there before is in `~/.local/share/herdr-app-embed/before-firefox-tabs/`.
 - `embedApp()` covers the mod's whole box, so `herdr-webview` draws the toolbar itself. Call
   it with no `await` before it, or right after a host call like `exec`: after any other
   `await` it can take another mod for its caller, and the app shows in that one's box.
@@ -44,8 +53,8 @@ needs a `!/herdr-app/...` line in `../.gitignore`.
   at whole-pixel sizes and places, stems fitted to pixels (`vendor/gpui-pre-wgpu/src/crisp.rs`). The build
   before it is `~/.local/share/herdr-app-embed/herdr-app.before-crisp`. To build:
   `source target/sysroot/env && mise x zig@0.16 -- cargo build --release --locked` in bash.
-- The app is our own build of the `embed-wayland` branch in `~/prj/herdrdev/herdr-app`, for
-  `embedApp()`; `gui-app` only says so without it. `~/.local/bin/herdr-app` links to
+- The app is our own build of the `firefox-tabs` branch (on top of `pixel-fonts` and
+  `embed-wayland`; worktree `~/prj/herdrdev/herdr-app-firefox`), for `embedPage()` and `embedApp()`; `gui-app` only says so without it. `~/.local/bin/herdr-app` links to
   `~/.local/share/herdr-app-embed/herdr-app`, a copy of `target/release/herdr-app`, and
   `../bin/herdr-app-launch` turns updates off for it. Back to the release:
   `ln -sfn ~/.local/share/herdr-app/herdr-app ~/.local/bin/herdr-app`.

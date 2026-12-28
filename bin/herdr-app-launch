@@ -121,4 +121,9 @@ if len(sys.argv) == 1:
         os.environ["FONTCONFIG_FILE"] = str(build())
     except Exception as error:  # plain emoji are no reason not to start
         print(f"herdr-app-launch: fonts not prepared: {error!r}", file=sys.stderr)
+# Through herdr-bridge, for Firefox tabs in it (~/prj/herdrdev/herdr-firefox). Without the
+# bridge, or with HERDR_BRIDGE=off, it starts as usual.
+BRIDGE = Path.home() / ".local/bin/herdr-bridge-run"
+if len(sys.argv) == 1 and BRIDGE.exists():
+    os.execv(BRIDGE, [str(BRIDGE), "--only-it", str(APP)])
 os.execv(APP, [str(APP), *sys.argv[1:]])
