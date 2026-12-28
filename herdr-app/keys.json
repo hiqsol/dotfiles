@@ -122,6 +122,7 @@
     "ctrl-q shift-x": "tab.close",
     "ctrl-q z": "pane.zoom",
     "ctrl-q b": "extra-keys.sidebar",
+    "ctrl-q shift-b": "extra-keys.web-page",
     "f11": "extra-keys.fullscreen",
     "ctrl-q shift-n": "space.new",
     "ctrl-q shift-g": "extra-keys.worktree",

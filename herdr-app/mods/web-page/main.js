@@ -5,6 +5,7 @@ import { View, div } from "gpui-kit";
 import { v_flex } from "gpui-base";
 import * as herdr from "herdr";
 
+const CLOSED = 10; // herdr-webview's exit code after Ctrl-W
 const COLORS = ["chrome", "background", "foreground", "muted", "border", "hover", "accent"];
 
 export default class WebPage extends View {
@@ -63,6 +64,11 @@ export default class WebPage extends View {
           }
         }
         const { code } = await herdr.embedApp({ argv });
+        if (code === CLOSED && argv.includes("--tab")) {
+          const tab = argv[argv.indexOf("--tab") + 1];
+          const pane = herdr.panes().find((p) => p.tab === tab && p.mod === "web-page")?.pane;
+          if (pane) return void herdr.run("pane.close", { pane });
+        }
         this.state = `The page ended${code ? ` (exit code ${code})` : ""}`;
       } catch (error) {
         this.state = String(error?.message ?? error);

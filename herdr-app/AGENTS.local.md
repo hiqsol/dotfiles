@@ -28,7 +28,7 @@ needs a `!/herdr-app/...` line in `../.gitignore`.
   fits down to 100 px, machines reorder by dragging their names, agents numbered under their
   status), `compact-tabs` (title bar with host and clock; tabs squeeze so that all stay in sight), `extra-keys` (actions
   with no app command: last and next pane, jump to attention, rail toggle, fullscreen,
-  lazygit popup), `system-toast` (notifications through notify-send),
+  lazygit popup, new web page), `system-toast` (notifications through notify-send),
   `compact-new` (clone of the shipped `new-menu`, the title bar's "+", with Firefox in it:
   each Firefox tab has its own profile, the first free of `~/.local/share/firefox-embed/N`),
   `gui-app` (a Wayland app in a pane, props `{argv, cwd, env}`),

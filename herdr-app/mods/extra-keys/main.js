@@ -51,6 +51,7 @@ export default class ExtraKeys extends View {
       case "attention": return this.attention();
       case "sidebar": return this.sidebar();
       case "worktree": return this.worktree();
+      case "web-page": return this.webPage();
       case "lazygit": return this.popup(["lazygit"]);
       case "fullscreen": return globalThis.window.toggle_fullscreen();
       case "font-up": return this.fonts(0, 1);
@@ -124,6 +125,12 @@ export default class ExtraKeys extends View {
   worktree() {
     const space = focused()?.space;
     if (space) openOverlay({ mod: "worktree", kind: "dialog", width: 440, height: 260, props: { space, action: "new" } });
+  }
+
+  // As the "+" menu does it (compact-new): the mod finds its tab by the key in the name.
+  webPage() {
+    const key = Math.random().toString(36).slice(2, 10);
+    run("tab.new", { space: spaces().find(s => s.active)?.id, name: `web-${key}`, mod: "web-page", props: { key } });
   }
 
   // A program over the window in the focused terminal's folder, on its machine.

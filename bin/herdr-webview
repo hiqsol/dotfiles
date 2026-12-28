@@ -9,7 +9,7 @@ click and Ctrl-click open a herdr tab. All pages share cookies and logins, kept
 in ~/.local/share/herdr-webview.
 
 --tab is the herdr tab to name after the page, --colors the theme's colours.
-Keys: Ctrl-L address, Ctrl-R or F5 reload, Ctrl-[ and Ctrl-] history, Ctrl-F find,
+Keys: Ctrl-W close, Ctrl-L address, Ctrl-R or F5 reload, Ctrl-[ and Ctrl-] history, Ctrl-F find,
 Ctrl-plus/minus/0 and Ctrl-wheel zoom, F12 inspector. Not Alt-arrows: herdr takes those.
 
 The page's icon goes to data/web-page-icons in herdr-app's folder: <hash>.png, and
@@ -35,6 +35,7 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("WebKit2", "4.1")
 from gi.repository import Gdk, GLib, Gtk, WebKit2
 
+CLOSED = 10  # exit code after Ctrl-W: the mod then closes the pane too
 SEARCH = "https://duckduckgo.com/?q="
 COLORS = {
     "chrome": "#21222c", "background": "#000000", "foreground": "#f8f8f2",
@@ -111,6 +112,7 @@ class Browser(Gtk.Window):
     def __init__(self, url, tab, colors):
         super().__init__(title="Web page")
         self.tab, self.named = tab, None
+        self.code = 0
         self.set_decorated(False)
         self.set_default_size(1000, 700)
         self.connect("destroy", Gtk.main_quit)
@@ -210,6 +212,14 @@ class Browser(Gtk.Window):
         view.destroy()
         self.update()
         self.view.grab_focus()
+
+    def close_page(self):
+        """The page that another opened, else all of it."""
+        if len(self.views) > 1:
+            self.pop(self.view)
+        else:
+            self.code = CLOSED
+            self.destroy()
 
     def opened(self, view, _action):
         """window.open and target=_blank. Related, so that logins in a popup can answer."""
@@ -328,7 +338,7 @@ class Browser(Gtk.Window):
         _, latin, *_ = Gdk.Keymap.get_for_display(Gdk.Display.get_default()).translate_keyboard_state(event.hardware_keycode, 0, 0)
         latin = Gdk.keyval_name(latin) if latin else name
         actions = {
-            "l": self.entry.grab_focus, "r": self.reload_or_stop, "f": lambda: self.show_find(True),
+            "w": self.close_page, "l": self.entry.grab_focus, "r": self.reload_or_stop, "f": lambda: self.show_find(True),
             "equal": lambda: self.zoom(1), "plus": lambda: self.zoom(1), "KP_Add": lambda: self.zoom(1),
             "minus": lambda: self.zoom(-1), "KP_Subtract": lambda: self.zoom(-1), "0": lambda: self.zoom(0),
             "bracketleft": self.go_back, "bracketright": self.view.go_forward,
@@ -354,8 +364,9 @@ def main():
     args = parser.parse_args()
     colors = {k: css_color(v) for k, v in args.colors.items() if k in COLORS and css_color(v)}
     GLib.set_prgname("herdr-webview")
-    Browser(args.url, args.tab, {**COLORS, **colors})
+    browser = Browser(args.url, args.tab, {**COLORS, **colors})
     Gtk.main()
+    return browser.code
 
 
 if __name__ == "__main__":
