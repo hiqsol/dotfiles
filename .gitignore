@@ -1,5 +1,6 @@
 __pycache__/
 /composer
+/configstore/
 /dconf/
 /enchant/
 /evolution/
