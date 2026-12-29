@@ -1,6 +1,6 @@
 # Sol's setup
 
-Ported from the herdr TUI (`../herdr/config.toml`); keep the two in step.
+Ported from the herdr TUI (`../herdr/config.toml`), which is no longer used.
 Tracked in the dotfiles repo: this file, `keys.json`, `settings.json`,
 `layouts/compact.json`, `themes/dracula.json` and the mods below. A new own file
 needs a `!/herdr-app/...` line in `../.gitignore`.

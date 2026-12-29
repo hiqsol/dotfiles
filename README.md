@@ -22,9 +22,11 @@ private home repo, together with private configs (`~/.ssh/config`, etc.).
 - **Package Manager:** [mise](https://mise.jdx.dev/) (runtimes & tools, the
   only lazy installer)
 - **Editor:** Neovim (LazyVim)
-- **Terminal:** WezTerm
-- **Multiplexer:** [herdr](https://github.com/herdrdev/herdr), tmux on remote
-  hosts (Prefix: `Ctrl+Q` in both)
+- **Terminal:** herdr-app, then WezTerm, then Ghostty (in order of preference)
+- **Multiplexer:** herdr-app, a desktop app for terminals and coding agents,
+  local and on remote hosts (prefix: `Ctrl+Q`). `herdr-core` (`hc`) keeps them
+  running when the window closes. Replaces the [herdr](https://github.com/herdrdev/herdr)
+  TUI and tmux, whose configs (`herdr/`, `tmux/`) are no longer used.
 - **Navigation:** [zoxide](https://github.com/ajeetdsouza/zoxide) (`z`)
 - **Git UI:** [lazygit](https://github.com/jesseduffield/lazygit) (`lg`)
 - **File Manager:** [yazi](https://yazi-rs.github.io/) (`y`)
@@ -40,6 +42,8 @@ private home repo, together with private configs (`~/.ssh/config`, etc.).
 - `mise/config.toml` holds globally installed tools; `.mise.toml` holds this
   repo's tasks.
 - Git config is `git/config`; `~/.gitconfig` is private (identity, credentials).
+- `herdr-app/` is mostly written by the app itself; the tracked files and the
+  setup are described in `herdr-app/AGENTS.local.md`.
 - `etc/` holds system files to copy into `/etc` by hand.
 
 ## Tracking new stuff in `~/.config`

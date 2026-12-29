@@ -12,5 +12,8 @@ which is also where `git config --global` writes; shared settings go in `git/con
   `fish/conf.d/aliases.fish`) and zsh (`shell/.shrc`, `shell/functions.sh`).
 - New tools: `mise/config.toml`, no other installers. It is global; this repo's
   own tasks go in `.mise.toml`.
-- `herdr-app/`: read `herdr-app/AGENTS.local.md` first.
+- The multiplexer is herdr-app, not the herdr TUI or tmux: don't use the `herdr`
+  and `tmux` commands or extend `herdr/` and `tmux/`. Terminals and agents: `hc`
+  (`hc --skill`); windows, tabs and layout: `herdr-app` (`herdr-app --skill`).
+  Before editing `herdr-app/`, read `herdr-app/AGENTS.local.md`.
 - Run `mise run check` before committing.

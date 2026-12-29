@@ -14,4 +14,8 @@ mise install --yes
 mise upgrade --yes
 
 ln -sfn "$(dirname "$(mise where herdr)")/latest/herdr" "$HOME/.local/bin/herdr"
-herdr --version
+
+# not updated here; remote machines have only hc
+for cmd in herdr-app hc; do
+    if command -v "$cmd" >/dev/null; then "$cmd" --version; fi
+done
