@@ -31,10 +31,11 @@ function spaceLocations(sp, ps) {
   });
   return { spaceByTab, locations };
 }
-const RAIL_CELL = 32;
+const RAIL_CELL = 40;
+const HEAD = 28, ROW = 26; // agents.js has the same
 // Herdr's bundled fonts (Geist, JetBrains Mono) draw bold as regular in mods.
 const BOLD_FONT = "Noto Sans";
-// A space is marked by its number, the one ctrl-N and ctrl-q N select it by.
+// A space is marked by its number, the one ctrl-N selects it by.
 const numberMark = (t, i, on, size) => div().flex_none().text_size(size).font_semibold()
   .text_color(on ? t.accent : t.dim).child(String(i + 1));
 const railCell = (el) => h_flex().flex_none().justify_center().child(el);
@@ -361,7 +362,7 @@ export class SpaceList {
   }
 
   menu(w) {
-    openOverlay({ mod: "compact-side", kind: "popup", width: 216, height: 260, props: { menu: "space", space: w.id } });
+    openOverlay({ mod: "compact-side", kind: "popup", width: 300, height: 270, props: { menu: "space", space: w.id } });
   }
 
   orderingDue(now, ms) {
@@ -456,7 +457,7 @@ export class SpaceList {
       return layout === "loading" || (!layout && this.machines.some(k => k.name === m && k.state === "connected"))
         || sp.some(s => (s.machine ?? null) === m && !this.shown.has(s.id));
     };
-    const loadingRow = m => h_flex().id(`machine-loading-${m ?? "local"}`).h(28).flex_none().px(collapsed ? 0 : 8).items_center().when(collapsed, el => el.justify_center()).text_size(12).text_color(t.dim).child(collapsed ? "…" : "Loading…");
+    const loadingRow = m => h_flex().id(`machine-loading-${m ?? "local"}`).h(HEAD).flex_none().px(collapsed ? 0 : 8).items_center().when(collapsed, el => el.justify_center()).text_size(17).text_color(t.dim).child(collapsed ? "…" : "Loading…");
     if (!remote.length) {
       if (loading(null) && !rows.length) return [loadingRow(null)];
       this.activeAt = rows.findIndex(r => r.w.active);
@@ -481,9 +482,9 @@ export class SpaceList {
       const rebuilt = this.rebuilt(machine) || !!repair;
       const login = machine?.state === "needs_login" ? `hc machine login ${m}` : null;
       const folded = this.folded.has(m);
-      const icon = svg(`mods/workspace-chrome/${m ? "server" : "monitor"}.svg`).size(13).flex_none();
+      const icon = svg(`mods/workspace-chrome/${m ? "server" : "monitor"}.svg`).size(17).flex_none();
       const badge = div().absolute().right(-3).bottom(-2).size(6).rounded(3).border_1().border_color(t.chrome).bg(connected ? t.ansi2 : t.dim);
-      const head = h_flex().id(`machine-${m ?? "local"}`).h(28).flex_none().px(collapsed ? 0 : 6).gap(6).items_center().rounded(6).text_size(11).text_color(t.dim)
+      const head = h_flex().id(`machine-${m ?? "local"}`).h(HEAD).flex_none().px(collapsed ? 0 : 6).gap(6).items_center().rounded(6).text_size(15).text_color(t.dim)
         .when(collapsed, el => el.mt(4).w(RAIL_CELL).justify_center())
         .tooltip(login ? `${m} needs a login: run ${login}. Click for Copy.` : m ? `${m} · ${connected ? "connected" : (machine?.state ?? "asleep").replace(/_/g, " ")}` : "This computer")
         .cursor_pointer().hover(s => s.bg(t.hover))
@@ -499,31 +500,31 @@ export class SpaceList {
         .when(machine?.keeps_running_after_logout === false, el => el.child(div().id(`machine-logout-${m}`)
           .flex_none().text_color(t.blocked).tooltip("Agents stop when you disconnect. Click for the fix.")
           .on_click((_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "machine-add", kind: "dialog", width: 560 }); }).child("⚠")))
-        .when(!collapsed, el => el.child(div().size(10).rounded(5).flex_none().bg(connected ? t.ansi2 : t.dim)))
+        .when(!collapsed, el => el.child(div().size(12).rounded(6).flex_none().bg(connected ? t.ansi2 : t.dim)))
         .when(collapsed, el => el.child(div().relative().flex_none().child(icon).when(Boolean(m), el => el.child(badge))))
-        .when(!collapsed, el => el.child(div().flex_1().truncate().font_family(BOLD_FONT).text_size(12.5).font_bold().text_color(folded ? t.dim : t.foreground).child(m ?? (this.host || "This computer")))
+        .when(!collapsed, el => el.child(div().flex_1().truncate().font_family(BOLD_FONT).text_size(17).font_bold().text_color(folded ? t.dim : t.foreground).child(m ?? (this.host || "This computer")))
           .when(rebuilt, el => el.child(h_flex().flex_none().gap(3).items_center()
-            .child(div().max_w(140).truncate().child(repair?.error || "rebuilt ·"))
+            .child(div().max_w(195).truncate().child(repair?.error || "rebuilt ·"))
             .child(div().id(`machine-connect-${m}`).text_color(repair?.error ? t.blocked : t.muted)
               .hover(s => s.text_color(t.foreground))
               .tooltip(repair?.error || "This machine was rebuilt or replaced. Click to connect to the new one.")
               .on_click((_e, cx) => { cx.stop_propagation(); this.reconnect(machine, cx); })
               .child(repair?.busy ? "Connecting…" : "Connect")))));
-      const empty = h_flex().id(`machine-new-${m ?? "local"}`).h(28).flex_none().px(collapsed ? 0 : 8).gap(7).items_center().rounded(7)
-        .text_size(12).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
+      const empty = h_flex().id(`machine-new-${m ?? "local"}`).h(HEAD).flex_none().px(collapsed ? 0 : 8).gap(7).items_center().rounded(7)
+        .text_size(17).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
         .on_click(() => run("space.new", { machine: m ?? "" }))
         .when(collapsed, el => el.w(RAIL_CELL).rounded(6).justify_center().tooltip(`New space on ${m ?? "this computer"}`)
-          .child(h_flex().size(18).rounded(5).border_1().border_color(t.dim).items_center().justify_center()
-            .child(svg("mods/workspace-chrome/plus.svg").size(10))))
-        .when(!collapsed, el => el.child(svg("mods/workspace-chrome/plus.svg").size(12)).child("New space there"));
+          .child(h_flex().size(24).rounded(5).border_1().border_color(t.dim).items_center().justify_center()
+            .child(svg("mods/workspace-chrome/plus.svg").size(14))))
+        .when(!collapsed, el => el.child(svg("mods/workspace-chrome/plus.svg").size(16)).child("New space there"));
       if (!collapsed && rebuilt) { before += 1; return droppable(m, [head]); }
       const cell = collapsed ? railCell : (el) => el;
       const guidance = !collapsed && login ? [v_flex().px(8).pb(6).gap(3).flex_none()
-        .child(div().text_size(11).text_color(t.blocked).child("needs a login: run"))
+        .child(div().text_size(15).text_color(t.blocked).child("needs a login: run"))
         .child(h_flex().gap(5).items_center()
-          .child(div().flex_1().min_w(0).truncate().tooltip(login).text_size(11).text_color(t.muted).child(login))
+          .child(div().flex_1().min_w(0).truncate().tooltip(login).text_size(15).text_color(t.muted).child(login))
           .child(div().id(`machine-login-copy-${m}`).flex_none().px(5).py(2).rounded(4)
-            .text_size(11).text_color(t.foreground).bg(t.raised).cursor_pointer().hover(s => s.bg(t.hover))
+            .text_size(15).text_color(t.foreground).bg(t.raised).cursor_pointer().hover(s => s.bg(t.hover))
             .on_click((_e, cx) => { cx.stop_propagation(); cx.write_to_clipboard(login); this.copiedLogin = login; cx.notify(); })
             .child(this.copiedLogin === login ? "Copied" : "Copy")))] : [];
       const items = [cell(head), ...guidance, ...(folded ? [] : mine.length ? mine.map(draw) : [loading(m) ? loadingRow(m) : cell(empty)])];
@@ -551,14 +552,14 @@ export class SpaceList {
     const where = [repo, branch].filter(Boolean).join(" \u00b7 ");
     return h_flex()
       .flex_none()
-      .h(24)
+      .h(ROW)
       .ml_auto()
       .gap(5)
       .justify_end()
       .items_center()
-      .text_size(11.5)
+      .text_size(15)
       .text_color(t.dim)
-      .when(Boolean(where), (el) => el.child(div().min_w(0).max_w(110).truncate().tooltip(where).child(where)))
+      .when(Boolean(where), (el) => el.child(div().min_w(0).max_w(155).truncate().tooltip(where).child(where)))
       .when(g.ahead > 0, (el) => el.child(div().flex_none().child(`\u2191${g.ahead}`)))
       .when(g.behind > 0, (el) => el.child(div().flex_none().child(`\u2193${g.behind}`)));
   }
@@ -570,8 +571,8 @@ export class SpaceList {
       .id(`space-${w.id}`)
       .pl(22)
       .pr(5)
-      .h(24)
-      .text_size(12)
+      .h(ROW)
+      .text_size(17)
       .flex_none()
       .rounded(6)
       .when(on, (el) => el.bg(t.selected))
@@ -610,10 +611,10 @@ export class SpaceList {
       .on_mouse_down("right", () => this.menu(w))
       .child(
         // The git tail wraps to a second, clipped line when it doesn't fit next to the name.
-        h_flex().w_full().h(24).flex_wrap().items_start().gap_x(6).overflow_hidden()
-          .child(h_flex().h(24).flex_none().max_w_full().gap(5).items_center()
-            .child(h_flex().min_w(10).flex_none().child(numberMark(t, i, on, 12)))
-            .when(Boolean(tree), el => el.child(svg("mods/workspace-chrome/branch.svg").size(12).flex_none().text_color(t.dim)))
+        h_flex().w_full().h(ROW).flex_wrap().items_start().gap_x(6).overflow_hidden()
+          .child(h_flex().h(ROW).flex_none().max_w_full().gap(5).items_center()
+            .child(h_flex().min_w(10).flex_none().child(numberMark(t, i, on, 17)))
+            .when(Boolean(tree), el => el.child(svg("mods/workspace-chrome/branch.svg").size(16).flex_none().text_color(t.dim)))
             .child(div().min_w(0).truncate().text_color(on ? t.foreground : t.muted).child(w.name)))
           .when(Boolean(g), el => el.child(this.gitTail(g, tree, w.name, t))),
       );
@@ -624,7 +625,7 @@ export class SpaceList {
       .id(`space-${w.id}`)
       .relative()
       .w(RAIL_CELL)
-      .h(26)
+      .h(30)
       .rounded(6)
       .justify_center()
       .items_center()
@@ -633,8 +634,8 @@ export class SpaceList {
       .on_click(() => run("space.select", { id: w.id }))
       .on_mouse_down("right", () => this.menu(w))
       .tooltip(w.name)
-      .child(numberMark(t, i, w.active, 13))
-      .child(div().absolute().right(2).text_size(10).text_color(tone(t, w.status)).child(glyph(w.status))));
+      .child(numberMark(t, i, w.active, 17))
+      .child(div().absolute().right(2).text_size(14).text_color(tone(t, w.status)).child(glyph(w.status))));
   }
 
   rows(t, collapsed, sp) {

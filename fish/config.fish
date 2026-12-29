@@ -31,13 +31,13 @@ if status is-interactive
     end
     starship init fish | source
 
-    # grc colouring for the same commands as /etc/grc.zsh in zsh
-    # (not /etc/grc.fish: it wraps ls/cat/tail and breaks quoting with eval),
-    # minus TUIs, pagers and editors that break on grc's pipe (zsh mirrors it)
-    if type -q grc; and test -f /etc/grc.zsh
-        set -l skip mtr fdisk journalctl systemctl docker docker-compose kubectl env php
-        for cmd in (sed -n '/^cmds=(/,/^)/{/[()]/!p}' /etc/grc.zsh | string trim)
-            if not contains -- $cmd $skip; and type -q $cmd; and not functions -q $cmd
+    # grc colouring, only for non-interactive reporting commands: grc pipes stdout,
+    # so anything that may run a TUI, pager or prompt (make, docker...) breaks
+    # (zsh mirrors this list)
+    if type -q grc
+        for cmd in blkid df diff dig du findmnt free getfacl id ifconfig iostat ip iptables iwconfig last lsattr lsblk \
+                lsmod lsof lspci mount netstat nmap ping ping6 ps sar sensors showmount ss stat sysctl traceroute traceroute6 uptime vmstat whois
+            if type -q $cmd; and not functions -q $cmd
                 function $cmd --inherit-variable cmd --wraps=$cmd
                     if isatty stdout
                         grc --colour=auto $cmd $argv

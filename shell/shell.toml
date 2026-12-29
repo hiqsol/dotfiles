@@ -134,6 +134,10 @@ c1 = "composerX 1"
 c2 = "composerX 2"
 phm = "phpuvm"
 
+# kubernetes
+ku = "kubie"
+kc = "kubie ctx"
+
 # ssh, network
 ws = "ssh -o 'ConnectionAttempts 300'"
 rmsshkey = 'ssh-keygen -f "$HOME/.ssh/known_hosts" -R'

@@ -139,7 +139,7 @@ export class SidebarMenu {
   render(t) {
     const menu = this.options.menu === "space" ? this.spaceItems() : this.machines();
     const selected = shared("space.colors")?.[this.options.space] ?? DEFAULT_COLOR;
-    return v_flex().id("sheet-side-menu").track_focus(this.focus).w_full().min_h(0).p(5).bg(t.popover).text_size(12.8)
+    return v_flex().id("sheet-side-menu").track_focus(this.focus).w_full().min_h(0).p(5).bg(t.popover).text_size(17)
       .when(Boolean(this.scroll) && menu.length > 9, el => el.h(300).overflow_y_scrollbar().mode("hover").track_scroll(this.scroll))
       .on_key_down((e, cx) => {
         if (e.key === "escape") {
@@ -169,11 +169,11 @@ export class SidebarMenu {
             item.action();
             cx.notify();
           })
-          .child(icon(item.icon, 14).text_color(t.muted))
+          .child(icon(item.icon, 18).text_color(t.muted))
           .child(div().flex_1().truncate().child(item.label))
-          .when(Boolean(item.hint), el => el.child(div().flex_none().text_size(11).text_color(t.dim).child(item.hint)))
-          .when(item.checked, el => el.child(icon("check", 14)))
-          .when(color, el => el.child(icon(`chevron-${this.colors ? "down" : "right"}`, 11).text_color(t.dim)));
+          .when(Boolean(item.hint), el => el.child(div().flex_none().text_size(15).text_color(t.dim).child(item.hint)))
+          .when(item.checked, el => el.child(icon("check", 18)))
+          .when(color, el => el.child(icon(`chevron-${this.colors ? "down" : "right"}`, 15).text_color(t.dim)));
         if (item.separated) return [v_flex().flex_none().child(div().mx(7).my(4).h(1).bg(t.border)).child(row)];
         if (!color || !this.colors) return [row];
         return [row, h_flex().h(33).px(6).gap(3).items_center().children(PALETTE.map(([token, name], j) =>

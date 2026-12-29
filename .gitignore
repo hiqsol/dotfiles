@@ -62,10 +62,13 @@ __pycache__/
 !/herdr-app/themes/dracula.json
 !/herdr-app/mods/
 /herdr-app/mods/*
+!/herdr-app/mods/compact-new/
 !/herdr-app/mods/compact-side/
 !/herdr-app/mods/compact-tabs/
 !/herdr-app/mods/extra-keys/
+!/herdr-app/mods/gui-app/
 !/herdr-app/mods/system-toast/
+!/herdr-app/mods/web-page/
 /herdr-app/mods/*/jsconfig.json
 /herdr-app/mods/*/*.d.ts
 
@@ -84,6 +87,7 @@ __pycache__/
 
 # browsers: profiles hold logins, cookies, keys
 /mozilla/
+/antigravity/
 /chromium/
 /google-chrome/
 
@@ -104,6 +108,7 @@ __pycache__/
 /arkrc
 /bluedevilglobalrc
 /dolphinrc
+/drkonqirc
 /gwenviewrc
 /kactivitymanagerd-statsrc
 /kactivitymanagerdrc

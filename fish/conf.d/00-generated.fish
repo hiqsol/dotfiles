@@ -85,6 +85,8 @@ if status is-interactive
     abbr -a -- c1 'composerX 1'
     abbr -a -- c2 'composerX 2'
     abbr -a -- phm 'phpuvm'
+    abbr -a -- ku 'kubie'
+    abbr -a -- kc 'kubie ctx'
     abbr -a -- ws "ssh -o 'ConnectionAttempts 300'"
     abbr -a -- rmsshkey 'ssh-keygen -f "$HOME/.ssh/known_hosts" -R'
     abbr -a -- nwget 'wget --no-check-certificate'
