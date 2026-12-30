@@ -1,8 +1,8 @@
--- Highlights TODO.md used as a dashboard of agents' tasks, with lines like
+-- Highlights TODO.md, and REVIEW.md made from it, used as a dashboard of agents' tasks, with lines like
 --   - [ ] T-5       ABC-974 text @nick    working   5.space-2   host/t2c
 -- or, in the older format,
 --   - [ ] T-5 ABC-974 text @nick - working, 5.space-2 (host/t2c)
--- Only a TODO.md next to tasks/T-*.md is touched. The file stays plain Markdown: these are extmarks
+-- Only those next to tasks/T-*.md are touched. The files stay plain Markdown: these are extmarks
 -- over treesitter, linked to standard groups, so they follow the theme.
 local ns = vim.api.nvim_create_namespace("todo_highlight")
 
@@ -106,9 +106,11 @@ local function draw(buf)
   end
 end
 
+local FILES = { "TODO.md", "REVIEW.md" }
+
 local function is_dashboard(buf)
   local path = vim.api.nvim_buf_get_name(buf)
-  if vim.fs.basename(path) ~= "TODO.md" then
+  if not vim.tbl_contains(FILES, vim.fs.basename(path)) then
     return false
   end
   local tasks = vim.fs.joinpath(vim.fs.dirname(path), "tasks")
@@ -156,7 +158,7 @@ set_bold()
 vim.api.nvim_create_autocmd("ColorScheme", { group = group, callback = set_bold })
 vim.api.nvim_create_autocmd("BufReadPre", {
   group = group,
-  pattern = "TODO.md",
+  pattern = FILES,
   callback = function(ev)
     keep_columns(ev.buf)
   end,
