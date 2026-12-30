@@ -28,7 +28,8 @@ needs a `!/herdr-app/...` line in `../.gitignore`.
 - Mods: `compact-side` (clone of the shipped `sheet-side`: space numbers instead of
   colour marks, machines as a status dot and bold name, git info only when it fits,
   fits down to 100 px, machines reorder by dragging their names, agents numbered under their
-  status), `compact-tabs` (title bar with host and clock; tabs squeeze so that all stay in sight), `extra-keys` (actions
+  status in a flat list, also those started by another agent; only helpers without a pane
+  stay under their starter), `compact-tabs` (title bar with host and clock; tabs squeeze so that all stay in sight), `extra-keys` (actions
   with no app command: last and next pane, jump to attention, rail toggle, fullscreen,
   lazygit popup, new web page), `system-toast` (notifications through notify-send),
   `compact-new` (clone of the shipped `new-menu`, the title bar's "+", with Firefox in it:
