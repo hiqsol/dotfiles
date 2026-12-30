@@ -1,4 +1,6 @@
 -- Highlights TODO.md used as a dashboard of agents' tasks, with lines like
+--   - [ ] T-5       ABC-974 text @nick    working   5.space-2   host/t2c
+-- or, in the older format,
 --   - [ ] T-5 ABC-974 text @nick - working, 5.space-2 (host/t2c)
 -- Only a TODO.md next to tasks/T-*.md is touched. The file stays plain Markdown: these are extmarks
 -- over treesitter, linked to standard groups, so they follow the theme.
@@ -20,11 +22,30 @@ local STATUS = {
   working = { hl = "DiagnosticOk" },
 }
 
--- Status and what follows it: nothing, ", tab", " (terminal)" or both
-local function split_status(line)
+-- What may follow the status in columns: nothing, tab, terminal or both
+local function is_address(rest)
+  local first, second = rest:match("^%s%s+(%S+)%s*(.-)%s*$")
+  if not first then
+    return rest:find("^%s*$") ~= nil
+  end
+  if first:find("^%d+%.") then
+    return second == "" or (second:find("^%S+/%S+$") ~= nil and rest:find("%S%s%s+%S") ~= nil)
+  end
+  return second == "" and first:find("^%S+/%S+$") ~= nil
+end
+
+-- 0-based end of the text, start of the status and the status itself
+local function split_status(line, pos)
+  -- older format: " - status", then nothing, ", tab", " (terminal)" or both
   local text, word, rest = line:match("^(.*) %- (%l+)(.-)%s*$")
   if text and STATUS[word] and (rest == "" or rest:find("^, %d+%.") or rest:find("^ %b()$")) then
-    return #text, word
+    return #text, #text + 3, word
+  end
+  -- columns, separated by two or more spaces; the text is never empty
+  for text_end, from, found, to in line:gmatch("()%s%s+()(%l+)()%f[%s%z]") do
+    if text_end - 1 > pos and STATUS[found] and is_address(line:sub(to)) then
+      return text_end - 1, from - 1, found
+    end
   end
 end
 
@@ -55,17 +76,16 @@ local function draw_line(buf, row, line)
   if id_end then
     mark(pos, id_end - 1, ID, false)
     pos = id_end - 1
-    local from, to = line:match("^ ()%u[%u%d]*%-%d+()%f[%s%z]", pos + 1)
+    local from, to = line:match("^%s+()%u[%u%d]*%-%d+()%f[%s%z]", pos + 1)
     if from then
       mark(from - 1, to - 1, ISSUE, false)
       pos = to - 1
     end
   end
 
-  local text_end, word = split_status(line)
+  local text_end, from, word = split_status(line, pos)
   if word then
     local status = STATUS[word]
-    local from = text_end + 3
     if status.text then
       mark(pos, text_end, status.text)
     end
@@ -100,6 +120,21 @@ local function is_dashboard(buf)
   return false
 end
 
+-- render-markdown hides marks such as backticks and link addresses, and adds icons: that shifts the columns.
+-- It takes settings for one buffer only before it first sees it, so this runs before the file is read.
+local function keep_columns(buf)
+  if not is_dashboard(buf) then
+    return
+  end
+  local ok, api = pcall(require, "render-markdown.api")
+  if ok then
+    pcall(api.render, {
+      buf = buf,
+      config = { win_options = { conceallevel = { rendered = 0 } }, link = { enabled = false } },
+    })
+  end
+end
+
 local pending, attached = {}, {}
 
 -- Redraws once after a batch of changes, whoever makes them: typing, undo, reload or another plugin
@@ -119,6 +154,13 @@ end
 local group = vim.api.nvim_create_augroup("user_todo_highlight", { clear = true })
 set_bold()
 vim.api.nvim_create_autocmd("ColorScheme", { group = group, callback = set_bold })
+vim.api.nvim_create_autocmd("BufReadPre", {
+  group = group,
+  pattern = "TODO.md",
+  callback = function(ev)
+    keep_columns(ev.buf)
+  end,
+})
 vim.api.nvim_create_autocmd("FileType", {
   group = group,
   pattern = "markdown",
