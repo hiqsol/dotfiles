@@ -1,7 +1,12 @@
--- Highlights TODO.md, and REVIEW.md made from it, used as a dashboard of agents' tasks, with lines like
+-- Highlights TODO.md, REVIEW.md made from it and Backlog.md, used as dashboards of agents' tasks, with lines like
 --   - [ ] T-5       ABC-974 text @nick    working   5.space-2   host/t2c
 -- or, in the older format,
 --   - [ ] T-5 ABC-974 text @nick - working, 5.space-2 (host/t2c)
+-- In Backlog.md a task has no checkbox or state, and its description is indented under it:
+--   - T-5 ABC-974 text @nick
+--     description
+-- REVIEW.md lists what couldn't be closed in the same way:
+--   - T-5 ABC-974 text: reason (12:34)
 -- Only those next to tasks/T-*.md are touched. The files stay plain Markdown: these are extmarks
 -- over treesitter, linked to standard groups, so they follow the theme.
 local ns = vim.api.nvim_create_namespace("todo_highlight")
@@ -49,9 +54,10 @@ local function split_status(line, pos)
   end
 end
 
-local function draw_line(buf, row, line)
+-- plain: how a task without a checkbox is drawn in this file, nil if it has none
+local function draw_line(buf, row, line, plain)
   local function mark(from, to, hl, spell)
-    if to > from then
+    if hl and to > from then
       vim.api.nvim_buf_set_extmark(buf, ns, row, from, {
         end_col = to,
         hl_group = hl,
@@ -64,10 +70,13 @@ local function draw_line(buf, row, line)
   -- all positions are 0-based bytes, ends are exclusive
   local box, pos = line:match("^%s*[-*+] %[(.)%] ()")
   if not box then
-    return
+    pos = plain and line:match("^[-*+] ()T%-%d+%f[%s%z]")
+    if not pos then
+      return
+    end
   end
   pos = pos - 1
-  if box:lower() == "x" then
+  if box and box:lower() == "x" then
     mark(pos - 4, #line, CLOSED, false)
     return
   end
@@ -83,7 +92,16 @@ local function draw_line(buf, row, line)
     end
   end
 
-  local text_end, from, word = split_status(line, pos)
+  local text_end, from, word
+  if box then
+    text_end, from, word = split_status(line, pos)
+  else
+    mark(pos, #line, plain.text)
+    local time = line:match("()%(%d+:%d+%)%s*$")
+    if plain.time and time then
+      mark(time - 1, #line, ADDRESS, false)
+    end
+  end
   if word then
     local status = STATUS[word]
     if status.text then
@@ -99,18 +117,24 @@ local function draw_line(buf, row, line)
   end
 end
 
+-- The files, and how each draws a task without a checkbox
+local FILES = {
+  ["TODO.md"] = {},
+  ["REVIEW.md"] = { plain = { time = true } },
+  ["Backlog.md"] = { plain = { text = bold } }, -- stands out from the description
+}
+
 local function draw(buf)
+  local file = FILES[vim.fs.basename(vim.api.nvim_buf_get_name(buf))] or {}
   vim.api.nvim_buf_clear_namespace(buf, ns, 0, -1)
   for i, line in ipairs(vim.api.nvim_buf_get_lines(buf, 0, -1, false)) do
-    draw_line(buf, i - 1, line)
+    draw_line(buf, i - 1, line, file.plain)
   end
 end
 
-local FILES = { "TODO.md", "REVIEW.md" }
-
 local function is_dashboard(buf)
   local path = vim.api.nvim_buf_get_name(buf)
-  if not vim.tbl_contains(FILES, vim.fs.basename(path)) then
+  if not FILES[vim.fs.basename(path)] then
     return false
   end
   local tasks = vim.fs.joinpath(vim.fs.dirname(path), "tasks")
@@ -158,7 +182,7 @@ set_bold()
 vim.api.nvim_create_autocmd("ColorScheme", { group = group, callback = set_bold })
 vim.api.nvim_create_autocmd("BufReadPre", {
   group = group,
-  pattern = FILES,
+  pattern = vim.tbl_keys(FILES),
   callback = function(ev)
     keep_columns(ev.buf)
   end,
