@@ -1,6 +1,7 @@
 -- Highlights TODO.md, REVIEW.md made from it and Backlog.md, used as dashboards of agents' tasks, with lines like
 --   - [ ] T-5       ABC-974 text @nick    working   5.space-2   host/t2c
--- or, in the older format,
+-- where the state may have a reason, "waiting @nick" or "blocked stopped", or,
+-- in the older format,
 --   - [ ] T-5 ABC-974 text @nick - working, 5.space-2 (host/t2c)
 -- In Backlog.md a task has no checkbox or state, and its description is indented under it:
 --   - T-5 ABC-974 text @nick
@@ -23,8 +24,12 @@ local STATUS = {
   blocked = { hl = { "DiagnosticError", bold }, text = bold },
   review = { hl = { "DiagnosticWarn", bold }, text = bold },
   draft = { hl = { "DiagnosticInfo", bold }, text = bold },
+  -- its agent only stopped: also for me, but no question is open
+  ["blocked stopped"] = { hl = "DiagnosticError" },
   -- waiting for an agent
   working = { hl = "DiagnosticOk" },
+  -- waiting for someone or something else, named after it
+  waiting = { hl = "DiagnosticHint" },
 }
 
 -- What may follow the status in columns: nothing, tab, terminal or both
@@ -39,17 +44,34 @@ local function is_address(rest)
   return second == "" and first:find("^%S+/%S+$") ~= nil
 end
 
--- 0-based end of the text, start of the status and the status itself
+-- Length of what belongs to the status after its word, up to two spaces or the end
+local function reason_length(word, rest)
+  if word == "blocked" then
+    return rest:find("^ stopped%f[%s%z]") and #" stopped" or 0
+  end
+  local length = 0
+  while word == "waiting" do
+    local to = rest:match("^ %S+()", length + 1)
+    if not to then
+      break
+    end
+    length = to - 1
+  end
+  return length
+end
+
+-- 0-based end of the text, start of the status, the status itself and the length of its reason
 local function split_status(line, pos)
   -- older format: " - status", then nothing, ", tab", " (terminal)" or both
   local text, word, rest = line:match("^(.*) %- (%l+)(.-)%s*$")
   if text and STATUS[word] and (rest == "" or rest:find("^, %d+%.") or rest:find("^ %b()$")) then
-    return #text, #text + 3, word
+    return #text, #text + 3, word, 0
   end
   -- columns, separated by two or more spaces; the text is never empty
   for text_end, from, found, to in line:gmatch("()%s%s+()(%l+)()%f[%s%z]") do
-    if text_end - 1 > pos and STATUS[found] and is_address(line:sub(to)) then
-      return text_end - 1, from - 1, found
+    local reason = reason_length(found, line:sub(to))
+    if text_end - 1 > pos and STATUS[found] and is_address(line:sub(to + reason)) then
+      return text_end - 1, from - 1, found, reason
     end
   end
 end
@@ -92,9 +114,9 @@ local function draw_line(buf, row, line, plain)
     end
   end
 
-  local text_end, from, word
+  local text_end, from, word, reason
   if box then
-    text_end, from, word = split_status(line, pos)
+    text_end, from, word, reason = split_status(line, pos)
   else
     mark(pos, #line, plain.text)
     local time = line:match("()%(%d+:%d+%)%s*$")
@@ -103,13 +125,14 @@ local function draw_line(buf, row, line, plain)
     end
   end
   if word then
-    local status = STATUS[word]
+    local to = from + #word + reason
+    local status = STATUS[line:sub(from + 1, to)] or STATUS[word]
     if status.text then
       mark(pos, text_end, status.text)
     end
     mark(text_end, from, ADDRESS)
-    mark(from, from + #word, status.hl)
-    mark(from + #word, #line, ADDRESS, false)
+    mark(from, to, status.hl)
+    mark(to, #line, ADDRESS, false)
   end
 
   for from, to in line:sub(1, text_end or #line):gmatch("%f[%S]()@[%w_-]+()") do
