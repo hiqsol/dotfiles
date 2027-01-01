@@ -1,6 +1,6 @@
 -- Highlights TODO.md, REVIEW.md made from it and Backlog.md, used as dashboards of agents' tasks, with lines like
 --   - [ ] T-5       ABC-974 text @nick    working   5.space-2   host/t2c
--- where the state may have a reason, "waiting @nick" or "blocked stopped", or,
+-- where the state may have a reason, "waiting @nick", or,
 -- in the older format,
 --   - [ ] T-5 ABC-974 text @nick - working, 5.space-2 (host/t2c)
 -- In Backlog.md a task has no checkbox or state, and its description is indented under it:
@@ -21,13 +21,13 @@ end
 local ID, ISSUE, NICK, ADDRESS, CLOSED = "Function", "Constant", "Special", "Comment", "Comment"
 local STATUS = {
   -- waiting for me: the text is bold too
-  blocked = { hl = { "DiagnosticError", bold }, text = bold },
+  asking = { hl = { "DiagnosticError", bold }, text = bold },
   review = { hl = { "DiagnosticWarn", bold }, text = bold },
   draft = { hl = { "DiagnosticInfo", bold }, text = bold },
-  -- its agent only stopped: also for me, but no question is open
-  ["blocked stopped"] = { hl = "DiagnosticError" },
   -- waiting for an agent
   working = { hl = "DiagnosticOk" },
+  -- its agent stopped without a reason: for the agent that runs the others
+  stopped = { hl = "DiagnosticWarn" },
   -- waiting for someone or something else, named after it
   waiting = { hl = "DiagnosticHint" },
 }
@@ -46,9 +46,6 @@ end
 
 -- Length of what belongs to the status after its word, up to two spaces or the end
 local function reason_length(word, rest)
-  if word == "blocked" then
-    return rest:find("^ stopped%f[%s%z]") and #" stopped" or 0
-  end
   local length = 0
   while word == "waiting" do
     local to = rest:match("^ %S+()", length + 1)
@@ -126,7 +123,7 @@ local function draw_line(buf, row, line, plain)
   end
   if word then
     local to = from + #word + reason
-    local status = STATUS[line:sub(from + 1, to)] or STATUS[word]
+    local status = STATUS[word]
     if status.text then
       mark(pos, text_end, status.text)
     end
